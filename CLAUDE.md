@@ -105,6 +105,7 @@
 - 가로 스크롤 없애기: 표(`.table .tr`)는 좁은 화면에서 두 칸 카드로, 칸반(`.board`)은 줄바꿈, 입력 창은 옆으로 안 밀려요(`dialog` overflow-x hidden). 넓은 서류 편집도 줄마다 카드(`sheetEditor`).
 - 예시 계정 QR 출석: 원장 · 강사 출결 아래 "오늘 학생이 직접 찍은 출석"(`demoQrCard`), 학생 · 학부모 홈 안내의 "예시로 QR 찍어 보기"(`demoScanDialog` → `#checkin/demo.날짜.demo`).
 - 학부모는 QR을 찍지 않아요(`qr_check_in`이 `parent_no_qr`로 막음). 대신 홈 "오늘 출석 알림"(`attendAlert`: 아이가 QR · 출석 번호로 출석하거나 선생님이 넣으면 시각 · 방법이 떠요, 수업 전이면 "아직 출석 전", 오늘 수업이 없으면 최근 출석) + 메뉴 · 종 빨간 점(`NEWS.parent['kid/attend']`). 학생 QR 안내(`checkinHint`)는 오늘 우리 학원 수업이 있을 때만(`classToday`: 아이 반 시간표 · 휴원, 예시는 아이 오늘 일정).
+- 원장 · 강사 홈 "오늘 출석 알림"(`staffAttendCard` · `staffAttendRows`, 학부모 `attendAlert`처럼): 오늘 시간표(`staffClassesToday`, 휴원 · 휴강 빼고)로 수업이 시작됐는데 아직 안 온 학생(10분 지나면 "확인 필요")을 위에, 그 아래 QR · 출석 번호 · 선생님 입력으로 들어온 출석("학생이 직접" 표시) · 숫자 줄(출석 · 지각 · 아직 · 수업 전). 강사는 볼 수 있는 학생만. 홈을 보는 동안 30초마다 `staffAttendTick`(`STAFF_ATT_TIMER`, 화면을 옮기면 `stopStaffAtt`). 휴대폰 알림: 학생이 QR · 출석 번호로 직접 출석하면 `private.push_attend`가 학부모와 함께 **담당 강사**(담당 반 `academy_members.classes` · 시간표 담당 · 직접 추가한 학생)에게도 kind attend(`20261209090000_staff_attend_push.sql`, 강사 설정 알림 종류 이름 "학생 출석"). 원장님은 홈 카드만(알림은 안 감).
 - 학원에 와야만 되는 출석(`#kiosk` 입구 출석 화면, 원장 · 강사): 출결 화면 "입구 출석 화면 열기" → 메뉴 없는 전체 화면(`kioskPage` · `bindKiosk`, 화면 꺼짐 방지)에 한국 날짜마다 하나인 오늘 QR(`checkin_qr`, "QR 인쇄"로 뽑아 붙여도 돼요(`@media print`), 서명은 `private.checkin_keys`, 그리기는 `assets/vendor/qrcode.js` = npm `qrcode-generator`를 빌드가 복사). 학생 · 학부모가 휴대폰 카메라로 찍으면 `/app#checkin/토큰` → `qr_check_in`(오늘 QR만, QR 주소는 늘 정식 주소 `SITE_URL` — Vercel 미리보기 주소는 Vercel 로그인으로 잠겨 있어서, 연결된 아이 모두 출석, 로그인 전이면 sessionStorage `asc-next`로 로그인 뒤 돌아옴). 휴대폰이 없으면 같은 화면에서 출석 번호(학부모 · 본인 휴대폰 뒤 4자리, `kiosk_find` · `kiosk_check_in`). 수업 시작 10분이 지나면 지각(`private.do_checkin`, 시간표 기준). `attendance.method`(qr · kiosk · staff) · `checked_at`이 남고 출결 화면에 "QR 15:02" 표시. 아래 "방금 출석"은 `kiosk_recent`.
 - 오늘 할 일: 반 전체 · 학생 한 명 · "학생 여러 명 골라서"(`todoPicker`, 반 이름을 누르면 그 반 모두).
 - 상담·등록: 학년(선택) · 생년월일(`birth`, 선택) · 학생 본인 연락처(`phone`, 성인 · 고등학생) · 학부모는 선택. 등록하면 트리거가 원생으로 함께 옮겨요. 강사도 메뉴 `#leads`(삭제는 원장만).
@@ -249,6 +250,7 @@
 50. ~~학원지원센터 개선창(게시판 · 답글 · 좋아요 · 센터 답변)~~ (완료)
 51. ~~피드백: 명단에서 바로 넣기 · 고치기 · 그만두기, 현황 표 칸 밀림, 신규 · 재등록 기준~~ (완료)
 52. ~~강사도 기본으로 원생 그만두기 · 앱 연결~~ (완료)
+53. ~~학생 출석을 원장 · 강사도 학부모처럼 확인(홈 오늘 출석 알림 · 담당 강사 휴대폰 알림)~~ (완료)
 
 # 작업 메모
 - 이 클라우드 환경에서는 Supabase·jsdelivr에 직접 접속이 막혀 있다. DB는 Supabase MCP(apply_migration, execute_sql로 `set local role authenticated` + `request.jwt.claims` 시나리오 시험 후 rollback)로, 화면은 가짜 env로 빌드한 `dist/`를 Playwright로 열고 Supabase 응답을 흉내 내서 시험한다. 실제 동작은 Vercel 미리보기에서 사용자가 확인.

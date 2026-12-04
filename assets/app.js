@@ -493,6 +493,58 @@ function attendAlert() {
   return `<section class="card att-alert"><div class="card-head"><h2>${recent ? '최근 출석 알림' : '오늘 출석 알림'}</h2>${recent ? '<span class="sub">오늘은 수업이 없어요</span>' : ''}<a class="sub" href="${REAL ? '#kid/attend' : '#kid/record'}">출결 보기 ›</a></div><div class="list">${rows.join('')}</div>
     <p class="muted small" style="margin:8px 0 0">아이가 학원 입구에서 QR을 찍거나 출석 번호를 누르면, 학부모님은 따로 하지 않아도 여기와 종 모양에 알림이 와요.</p></section>`;
 }
+// 원장 · 강사: 학부모님께 가는 것처럼 "오늘 출석 알림" — 학생이 입구에서 QR · 출석 번호로 출석하면 바로 떠요
+//   강사는 볼 수 있는 학생(담당 반 · 직접 추가)만, 수업이 시작됐는데 아직 안 온 학생은 위에 먼저.
+//   홈을 보고 있는 동안 30초마다 새로 불러와요(STAFF_ATT_TIMER).
+let STAFF_ATT_TIMER = null;
+function staffClassesToday() {
+  const mon = mondayOf(TODAY), wd = day0(TODAY).getDay(), off = (REAL.events || []).filter(e => e.kind === '휴원' && evOn(e, TODAY));
+  const first = {};
+  (REAL.timetable || []).filter(t => +t.weekday === wd && ttOn(t, mon) && !ttCanceled(t, mon) && t.class_name && !off.some(e => !e.target_class || e.target_class === t.class_name))
+    .forEach(t => { const s = hm(t.start_time); if (!first[t.class_name] || s < first[t.class_name]) first[t.class_name] = s; });
+  return first;
+}
+const nowHM = () => new Date().toTimeString().slice(0, 5);
+const minsSince = s => { const [h, m] = s.split(':').map(Number), n = new Date(); return n.getHours() * 60 + n.getMinutes() - (h * 60 + m); };
+function staffAttendRows() {
+  if (!REAL) {
+    // 예시: 오늘 수업이 있는 반 학생 몇 명이 QR로 들어온 모습
+    const cls = demoAttendRows().map(c => c.cls); if (!cls.length) return null;
+    const list = DATA.students.filter(s => cls.includes(s.cls)).slice(0, 7), at = ['16:52', '16:49', '16:47', '16:44', '15:06'], how = ['qr', 'qr', 'kiosk', 'qr', 'qr'];
+    return { arrived: list.slice(0, 5).map((s, i) => ({ name: s.name, cls: s.cls, status: i === 0 ? 'late' : 'present', method: how[i], at: at[i] })),
+      missing: list.slice(5).map(s => ({ name: s.name, cls: s.cls, start: '16:40', late: 14 })), later: 9, total: list.length + 9 };
+  }
+  const first = staffClassesToday(), now = nowHM(), A = REAL.attend && REAL.attend.day === TODAY ? REAL.attend : { map: {}, how: {} };
+  const exp = REAL.students.filter(s => first[s.class_name]), arrived = [], missing = []; let later = 0;
+  REAL.students.forEach(s => {
+    const st = A.map[s.id], h = A.how[s.id] || {};
+    if (st) arrived.push({ id: s.id, name: s.name, cls: s.class_name, status: st, method: h.method, at: h.at ? msgTime(h.at) : '', t: h.at || '' });
+    else if (first[s.class_name]) { if (first[s.class_name] <= now) missing.push({ id: s.id, name: s.name, cls: s.class_name, start: first[s.class_name], late: minsSince(first[s.class_name]) }); else later++; }
+  });
+  if (!exp.length && !arrived.length) return null;
+  arrived.sort((a, b) => (b.t || '').localeCompare(a.t || ''));
+  missing.sort((a, b) => a.start.localeCompare(b.start) || a.name.localeCompare(b.name, 'ko'));
+  return { arrived, missing, later, total: exp.length };
+}
+function staffAttendCard() {
+  if (!isStaff()) return '';
+  const r = staffAttendRows(); if (!r) return '';
+  const n = k => r.arrived.filter(a => a.status === k).length, link = id => id ? `#${stuPath()}/${id}` : `#${stuPath()}`;
+  const arr = a => `<a class="li link" href="${link(a.id)}"><span class="av" style="background:var(--${a.status === 'absent' ? 'crit' : a.status === 'present' ? 'good' : 'warn'})">${ic('attend')}</span><div><div class="t">${esc(a.name)} ${ATT_WORD[a.status] || '출결이 바뀌었어요'}</div><div class="d">${a.at ? `${a.at} · ` : ''}${METHOD_WORD[a.method] || '선생님 입력'} · ${esc(a.cls || '반 미지정')}</div></div><div class="r">${a.method === 'qr' || a.method === 'kiosk' ? '<span class="chip info">학생이 직접</span>' : ''}</div></a>`;
+  const mis = m => `<a class="li link" href="${link(m.id)}"><span class="av" style="background:var(--muted)">${ic('attend')}</span><div><div class="t">${esc(m.name)} 아직 출석 전이에요</div><div class="d">${m.start} ${esc(m.cls)} 수업 · 시작하고 ${m.late}분 지났어요</div></div><div class="r"><span class="chip ${m.late >= 10 ? 'crit' : 'warn'}">${m.late >= 10 ? '확인 필요' : '곧 도착'}</span></div></a>`;
+  const shown = r.missing.slice(0, 4).map(mis).concat(r.arrived.slice(0, Math.max(3, 7 - Math.min(4, r.missing.length))).map(arr));
+  const more = r.missing.length + r.arrived.length - shown.length;
+  return `<section class="card att-alert" id="staffAtt"><div class="card-head"><h2>오늘 출석 알림</h2><span class="sub">출석 ${n('present')} · 지각 ${n('late')}${n('absent') ? ` · 결석 ${n('absent')}` : ''} · 아직 ${r.missing.length}${r.later ? ` · 수업 전 ${r.later}` : ''}</span><a class="sub" href="#admin/attend">출결 보기 ›</a></div>
+    ${shown.length ? `<div class="list">${shown.join('')}</div>` : `<p class="muted" style="margin:0">오늘 수업은 ${Object.values(REAL ? staffClassesToday() : {}).sort()[0] || ''} 시작이에요. 학생이 도착해서 출석하면 여기에 바로 떠요.</p>`}
+    ${more > 0 ? `<a class="sub" href="#admin/attend" style="display:block;margin-top:8px">${more}명 더 보기 ›</a>` : ''}
+    <p class="muted small" style="margin:8px 0 0">학생이 학원 입구에서 QR을 찍거나 출석 번호를 누르면, 학부모님께 가는 것처럼 여기에 바로 떠요.${ROLE === 'teacher' ? ' 담당 반 학생은 휴대폰 알림도 와요.' : ''}${REAL ? ' 30초마다 새로 확인해요.' : ''}</p></section>`;
+}
+async function staffAttendTick() {
+  if (!REAL || !isStaff() || !$('#staffAtt')) return stopStaffAtt();
+  await loadAttendance(TODAY);
+  const el = $('#staffAtt'); if (el) { const html = staffAttendCard(); if (html) el.outerHTML = html; }
+}
+function stopStaffAtt() { if (STAFF_ATT_TIMER) { clearInterval(STAFF_ATT_TIMER); STAFF_ATT_TIMER = null; } }
 // 예시 계정: 카메라로 입구 QR을 찍는 모습 → 찍으면 출석 완료 화면
 const demoToken = () => `demo.${Math.floor((Date.now() + 9 * 3600000) / 86400000) - 10957}.demo`;
 function demoScanDialog() {
@@ -8984,7 +9036,7 @@ function home() {
         ...demoLate().length ? [[`미납 ${demoLate().length}건 납부 안내 보내기`, `가장 오래된 ${demoLate()[0].name} ${demoLate()[0].days}일 · 합계 ${won(sum(demoLate(), u => u.amount) * 1e4)}`, '#admin/billing', '<span class="chip crit">미납</span>']] : [],
         ['설명회 전단지 시안 확인', '인투마케팅 · 디자인 지원', '#promo/requests', '<span class="chip warn">확인 필요</span>'],
         [`김민지 강사 교육 미이수 ${DATA.training.filter(t => t.status['김민지'] !== 'done').length}건`, '센터 교육 영상 · 가장 빠른 마감 10/31', '#teachers/training', '<span class="chip mute">알림 보내기</span>']
-      ]) + favCard() + hints(mustHint(), phoneHint0(), svcHint(), startGuide(), peopleCard()) + menuTiles();
+      ]) + staffAttendCard() + favCard() + hints(mustHint(), phoneHint0(), svcHint(), startGuide(), peopleCard()) + menuTiles();
   }
   if (ROLE === 'teacher') {
     const left = DATA.training.filter(t => t.status[ME.name] !== 'done');
@@ -8994,7 +9046,7 @@ function home() {
           .map(a => [`결재 ${APV_STATE[a.status][1]}: ${esc(a.title)}`, a.owner_comment ? esc(a.owner_comment) : '원장님이 결재했어요', '#approvals', `<span class="chip ${APV_STATE[a.status][0]}">${APV_STATE[a.status][1]}</span>`]))
         .concat(REAL ? scheduleTodo() : [])
         .concat(REAL || myDemoClassesToday().length ? [['오늘 수업 출결 입력', REAL ? `원생 ${REAL.students.length}명 · 수업 중에 바로 체크해 주세요` : `${myDemoClassesToday().map(c => `${c.cls} ${c.time}`).join(' · ')} · 수업 중에 입력해 주세요`, '#admin/attend', '<span class="chip info">오늘</span>'], ['입구 QR 출석 화면 켜기', '학생이 휴대폰 카메라로 QR을 찍어 직접 출석해요 · 인쇄해 붙여도 돼요', '#kiosk', '<span class="chip mute">QR</span>']] : [['오늘은 수업이 없어요', '다음 수업은 시간표에서 확인해요', '#schedule', '<span class="chip good">쉬는 날</span>']])) +
-      favCard() + hints(mustHint(), phoneHint0(), startGuide(), peopleCard()) + menuTiles();
+      staffAttendCard() + favCard() + hints(mustHint(), phoneHint0(), startGuide(), peopleCard()) + menuTiles();
   }
   if (REAL && (ROLE === 'parent' || ROLE === 'student')) {
     const names = REAL.kids.map(k => `${esc(k.name)}${k.grade ? `(${esc(k.grade)})` : ''}`).join(' · ');
@@ -9228,7 +9280,7 @@ function render() {
   if (ROLE === 'teacher' && !SEEKER && TEACHER_OLD[parts[0]]) { location.replace(`#${[TEACHER_OLD[parts[0]], ...parts.slice(1)].join('/')}`); return; }
   // 입구 출석 화면 (원장 · 강사): 메뉴 없이 화면 전체
   if (parts[0] === 'kiosk' && (ROLE === 'owner' || ROLE === 'teacher')) { $('#view').innerHTML = kioskPage(); bindKiosk(); return; }
-  kioskStop();
+  kioskStop(); stopStaffAtt();
   if (parts[0] === 'checkin' && parts[1]) {
     renderChrome(null);
     $('#view').innerHTML = checkinPage(parts.slice(1).join('/')); bind(); return;
@@ -9254,6 +9306,7 @@ function render() {
   addUndoBtn();
   addHowto(parts);
   bind();
+  if (REAL && $('#staffAtt')) STAFF_ATT_TIMER = setInterval(staffAttendTick, 30000);
   $('#side').classList.remove('open');
 }
 
@@ -12070,7 +12123,7 @@ function bindR19() {
    대량이체: 원천세 화면 "대량이체 파일" → 받는 사람 계좌(payee_accounts)를 기억해 두고 은행 기업뱅킹 "대량이체"에 올릴 엑셀. */
 const PUSH_PUBLIC_KEY = 'BO3ygZDdgvKhwaT5xoQbxZS8YdM0ALe0D4c7ps-BPLEHXuKj6-_cggT4GZf41xFDLn0Q9v89joDHYf6Ij1f6ntE'; // push-send 비밀 값 VAPID_PUBLIC_KEY와 같은 값 (공개 키라 코드에 둬요)
 const PUSH_KINDS = [['chat', '채팅', '새 메시지'], ['notice', '공지', '학원 공지'], ['attend', '아이 출석', '출석 · 지각 · 결석'], ['approval', '결재 요청', '강사님이 올린 결재'], ['pay', '수납', '입금 알림 · 온라인 결제']];
-const pushKindsFor = () => PUSH_KINDS.filter(([k]) => k === 'chat' || (k === 'notice' && ['parent', 'student'].includes(ROLE)) || (k === 'attend' && ROLE === 'parent') || (k === 'approval' && can('approvals')) || (k === 'pay' && can('billing')));
+const pushKindsFor = () => PUSH_KINDS.map(x => x[0] === 'attend' && ROLE === 'teacher' ? ['attend', '학생 출석', '담당 반 학생이 QR · 출석 번호로 출석'] : x).filter(([k]) => k === 'chat' || (k === 'notice' && ['parent', 'student'].includes(ROLE)) || (k === 'attend' && (ROLE === 'parent' || ROLE === 'teacher')) || (k === 'approval' && can('approvals')) || (k === 'pay' && can('billing')));
 const keyBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isAppMode = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
