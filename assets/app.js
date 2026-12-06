@@ -5633,7 +5633,8 @@ function leadsPage() {
           <div class="lead" draggable="true" data-id="${l.id}" tabindex="0" title="눌러서 고치기">
             <div class="top"><span class="nm" ${REAL ? `data-edit-lead="${l.id}" role="button" tabindex="0"` : ''}>${esc(l.name)} <span class="muted small">${esc(l.grade)}</span></span>${l.urgent ? '<span class="chip crit">오늘</span>' : ''}</div>
             <div class="d">${esc(l.want)} · ${esc(l.src)}</div>
-            <div class="bot"><span class="next">${esc(l.next)}</span><button class="mv log" data-lead-log="${l.id}">일지 ${leadNotes(l.id).length}</button>${si < 3 ? `<button class="mv" data-move="${l.id}">${DATA.stages[si + 1].name} →</button>` : '<span class="chip good">원생 등록</span>'}</div>
+            ${leadTestChip(l, st.id === 'test')}
+            <div class="bot"><span class="next">${esc(l.next)}</span><button class="mv log" data-lead-log="${l.id}">일지 ${leadNotes(l.id).length}</button>${si < DATA.stages.length - 1 ? `<button class="mv" data-move="${l.id}">${DATA.stages[si + 1].name} →</button>` : '<span class="chip good">원생 등록</span>'}</div>
           </div>`).join('')}
         ${REAL && !items.length ? '<p class="col-empty">비어 있어요</p>' : ''}
       </div>`;
@@ -8411,7 +8412,7 @@ const AREAS = {
       } },
     members: { name: '학생·학부모 관리', icon: 'users', desc: '상담·등록부터 원생 명단, 공지까지', stat: () => `새 문의 ${DATA.leads.filter(l => l.stage === 'inquiry').length}건`,
       subs: {
-        leads: { name: '상담·등록', icon: 'leads', desc: '문의 → 상담 → 체험수업 → 등록', stat: () => `진행 중 ${DATA.leads.filter(l => l.stage !== 'enrolled').length}명`, render: leadsPage },
+        leads: { name: '상담·등록', icon: 'leads', desc: '문의 → 상담 → 레벨테스트 → 체험수업 → 등록', stat: () => `진행 중 ${DATA.leads.filter(l => l.stage !== 'enrolled').length}명`, render: leadsPage },
         students: { name: '원생 명단', icon: 'users', desc: '학생·학부모 연락처, 출석, 수납', stat: () => `원생 ${DATA.academy.students}명`, render: studentsPage, detail: studentDetail, title: stuTitle },
         invite: { name: '초대 코드', icon: 'plus', desc: '원장·강사·학부모를 우리 학원에 초대', stat: () => REAL ? `함께하는 사람 ${REAL.members.length}명` : '코드 3종류', render: invitePage },
         todos: { name: '오늘 할 일', icon: 'check', desc: '반 · 학생에게 오늘 할 일 주기', stat: todoStat, render: todosPage },
@@ -8444,7 +8445,7 @@ const AREAS = {
   teacher: {
     attend: { name: '출결', icon: 'attend', desc: '수업 중에 우리 반 출석 체크', stat: attendStat, render: attendPage },
     students: { name: '원생 명단', icon: 'users', desc: '담당 반 학생 · 추가 · 고치기', stat: () => `담당 반 원생 ${REAL ? REAL.students.length : DATA.students.filter(x => DEMO_MY_CLASSES.includes(x.cls)).length}명`, render: studentsPage, detail: studentDetail, title: stuTitle },
-    leads: { name: '상담·등록', icon: 'leads', desc: '문의 → 상담 → 체험수업 → 등록 · 원장님과 함께 봐요', stat: () => `진행 중 ${DATA.leads.filter(l => l.stage !== 'enrolled').length}명`, render: leadsPage },
+    leads: { name: '상담·등록', icon: 'leads', desc: '문의 → 상담 → 레벨테스트 → 체험수업 → 등록 · 원장님과 함께 봐요', stat: () => `진행 중 ${DATA.leads.filter(l => l.stage !== 'enrolled').length}명`, render: leadsPage },
     messages: MESSAGES_AREA,
     schedule: SCHEDULE_AREA,
     todos: { name: '오늘 할 일', icon: 'check', desc: '반 · 학생에게 오늘 할 일 주기', stat: todoStat, render: todosPage },
@@ -9825,6 +9826,7 @@ function bind() {
     DATA.notices.unshift({ title, to: '전체 학부모', at: '10/25', read: 0, total: DATA.academy.students });
     render(); toast('학부모 앱으로 공지를 보냈어요');
   });
+  on('[data-lead-test]', b => leadTestDialog(b.dataset.leadTest));
   on('[data-edit-lead]', b => leadDialog(DATA.leads.find(x => String(x.id) === b.dataset.editLead)));
   on('[data-act="addLead"]', () => {
     if (REAL) return leadDialog(null);
@@ -9883,7 +9885,7 @@ async function moveLead(id, stage) {
   if (!l || l.stage === stage) return;
   const before = { stage: l.stage, urgent: l.urgent, next: l.next };
   l.stage = stage; l.urgent = false;
-  l.next = stage === 'enrolled' ? '첫 수업 일정 잡기' : stage === 'trial' ? '체험수업 일정 잡기' : '상담 일정 잡기';
+  l.next = stage === 'enrolled' ? '첫 수업 일정 잡기' : stage === 'trial' ? '체험수업 일정 잡기' : stage === 'test' ? '레벨테스트 일정 잡기' : '상담 일정 잡기';
   render();
   if (REAL) {
     const { data: up, error } = await SB.from('leads').update({ stage, urgent: false, next_action: l.next }).eq('id', l.id).select('student_id').maybeSingle();
@@ -10030,7 +10032,8 @@ async function loadLeads() {
   const { data } = await SB.from('leads').select('*').eq('academy_id', REAL.academy.id).order('created_at', { ascending: false });
   DATA.leads = (data || []).map(r => ({
     id: r.id, raw: r, name: r.student_name, grade: r.grade || '', want: r.want || '희망 반 미정',
-    src: r.source || '경로 미입력', stage: r.stage, next: r.next_action || '', urgent: r.urgent
+    src: r.source || '경로 미입력', stage: r.stage, next: r.next_action || '', urgent: r.urgent,
+    test: { day: r.test_day, scores: Array.isArray(r.test_scores) ? r.test_scores : [], level: r.test_level || '', note: r.test_note || '' }
   }));
 }
 // 행정 지원: 출결은 날짜별로, 수납·지출·서류는 학원 것을 모두 불러와요
@@ -11105,7 +11108,7 @@ let DEMO_NOTES = null;
 function demoNotes() {
   if (DEMO_NOTES) return DEMO_NOTES;
   const t = [['call', '첫 통화 · 영어 리딩이 약해서 상담 원해요. 학교 끝나고 4시 이후 가능'], ['visit', '어머님 방문 상담 · 커리큘럼 안내, 형제 할인 문의'], ['test', '레벨테스트 · 리딩 B2 / 문법 B1, 초등 B반 추천'], ['trial', '체험수업 참여 · 적극적으로 발표함, 다음 주 등록 의사']];
-  const step = { inquiry: 1, consult: 2, trial: 4, enrolled: 4 };
+  const step = { inquiry: 1, consult: 2, test: 3, trial: 4, enrolled: 4 };
   DEMO_NOTES = DATA.leads.flatMap(l => t.slice(0, step[l.stage] || 1).map(([kind, body], k) => ({ id: `n${l.id}-${k}`, lead_id: l.id, kind, body, day: addDays(TODAY, -(6 - k * 2)), by_name: k % 2 ? DATA.users.teacher.name : DATA.users.owner.name }))).reverse();
   return DEMO_NOTES;
 }
@@ -11123,6 +11126,7 @@ function leadLogDialog(id) {
   d.innerHTML = `<form method="dialog" class="dlg wide" id="noteForm" novalidate>
     <h2>${esc(l.name)} 상담 일지</h2>
     <p class="muted small" style="margin:-6px 0 0">${esc(st.name || '')} · ${esc(l.want)} · ${esc(l.src)}${ph ? ` · ${esc(leadWho(l))} ${telLink(ph)}` : ''}${l.raw && l.raw.sms_ok ? ' · <span class="chip good">문자 동의</span>' : ''}</p>
+    <div class="lt-box">${leadTestHas(l) ? `<div><b>레벨테스트</b> ${leadTestText(l)}${l.test.note ? `<small>${esc(l.test.note)}</small>` : ''}</div>` : '<div><b>레벨테스트</b> <span class="muted small">아직 결과가 없어요</span></div>'}<button type="button" class="btn sm" data-lt-open>${leadTestHas(l) ? '결과 고치기' : `${ic('pen')}점수 넣기`}</button></div>
     <div class="note-add">
       <div class="pick-chips">${Object.entries(NOTE_KIND).map(([k, [t]], i) => `<label><input type="radio" name="kind" value="${k}" ${i === 0 ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
       <div class="grid2 even"><label class="f">날짜<input type="date" name="day" value="${TODAY}" max="${TODAY}"></label><label class="f">다음 할 일 (바꿀 때만)<input name="next" maxlength="100" value="${esc(l.next || '')}" placeholder="예: 체험수업 11/5 17:00"></label></div>
@@ -11136,6 +11140,7 @@ function leadLogDialog(id) {
   </form>`;
   if (!d.open) d.showModal();
   $('#dlgCancel').onclick = () => d.close();
+  d.querySelector('[data-lt-open]').onclick = () => leadTestDialog(id);
   d.querySelectorAll('[data-note-del]').forEach(b => b.onclick = async () => { if (!confirm('이 기록을 지울까요?')) return; const { error } = await SB.from('lead_notes').delete().eq('id', b.dataset.noteDel); if (error) return toast(dbErr(error)); await loadLeadNotes(); leadLogDialog(id); render(); });
   $('#noteForm').onsubmit = async e => {
     e.preventDefault();
@@ -11149,6 +11154,86 @@ function leadLogDialog(id) {
     await Promise.all([loadLeadNotes(), loadLeads()]); leadLogDialog(id); render(); toast('상담 일지를 남겼어요');
   };
 }
+/* ---------- 레벨테스트 (leads.test_day · test_scores [{s 과목, v 점수, m 만점}] · test_level · test_note) ----------
+   신입 학생은 상담 뒤 레벨테스트 단계에서 점수를 넣어요. 카드 · 일지 · 목록에 결과가 보이고, 일지(lead_notes "레벨테스트")에도 한 줄 남겨서 등록 뒤 학생 한 명 보기에서도 이어 봐요. */
+const LT_SUBJ = ['리딩', '문법', '듣기', '어휘', '쓰기', '연산', '서술형'];
+const leadTestHas = l => !!(l && l.test && ((l.test.scores || []).length || l.test.level));
+function leadTestText(l, plain) {
+  const t = l.test || {}, sc = (t.scores || []).map(x => `${x.s || '점수'} ${x.v}${x.m ? `/${x.m}` : ''}`).join(' · ');
+  const txt = [t.level, sc].filter(Boolean).join(' · ');
+  return plain ? txt : `${t.level ? `<b class="lt-lv">${esc(t.level)}</b>` : ''}${t.level && sc ? ' · ' : ''}${esc(sc)}${t.day ? ` <span class="muted small">${md(t.day)}</span>` : ''}`;
+}
+const leadTestChip = (l, inCol) => leadTestHas(l) ? `<button type="button" class="lt-chip" data-lead-test="${l.id}" title="레벨테스트 결과 · 눌러서 고치기">${ic('pen')}<span>${esc(leadTestText(l, true))}</span></button>`
+  : inCol ? `<button type="button" class="lt-chip add" data-lead-test="${l.id}">${ic('pen')}<span>레벨테스트 점수 넣기</span></button>` : '';
+function leadTestDialog(id) {
+  const l = DATA.leads.find(x => String(x.id) === String(id));
+  if (!l) return;
+  const t = l.test || { scores: [] }, has = leadTestHas(l);
+  const subs = [...new Set([...subjList(), ...LT_SUBJ])].slice(0, 14);
+  const lvls = [...new Set([...(REAL ? allClassNames() : DATA.students.map(x => x.cls)), '기초', '중급', '심화'])].slice(0, 10);
+  const rowHtml = (x = {}) => `<div class="lt-row"><input name="s" maxlength="20" list="ltSubj" placeholder="과목 · 영역" value="${esc(x.s || '')}"><input name="v" type="number" inputmode="decimal" min="0" step="any" placeholder="점수" value="${x.v ?? ''}"><span class="muted">/</span><input name="m" type="number" inputmode="decimal" min="0" step="any" placeholder="만점" value="${x.m ?? 100}"><button type="button" class="link-btn" data-lt-del aria-label="이 줄 지우기">×</button></div>`;
+  const d = dialogEl();
+  d.innerHTML = `<form method="dialog" class="dlg" id="ltForm" novalidate>
+    <h2>${esc(l.name)} 레벨테스트 결과</h2>
+    <p class="muted small" style="margin:-6px 0 0">${esc(l.grade || '')} · 희망 ${esc(l.want)}</p>
+    <label class="f">본 날<input type="date" name="day" value="${t.day || TODAY}" max="${TODAY}"></label>
+    <div class="f"><span>과목별 점수</span>
+      <div class="pick-chips lt-quick">${subs.map(x => `<button type="button" data-lt-add="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>
+      <div id="ltRows">${(t.scores && t.scores.length ? t.scores : [{}]).map(rowHtml).join('')}</div>
+      <button type="button" class="btn sm" id="ltMore">${ic('plus')}줄 더하기</button>
+      <datalist id="ltSubj">${subs.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+    <label class="f">레벨 · 추천 반<input name="level" maxlength="30" value="${esc(t.level || '')}" placeholder="예: 중급 · 초등 B반 추천"></label>
+    <div class="pick-chips">${lvls.map(x => `<button type="button" data-lt-lv="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    <label class="f">메모<textarea name="note" rows="2" maxlength="500" placeholder="예: 어휘는 좋은데 문법 시제가 약해요">${esc(t.note || '')}</textarea></label>
+    <label class="chk-line"><input type="checkbox" name="log" ${has ? '' : 'checked'}><span>상담 일지에도 "레벨테스트" 한 줄 남기기</span></label>
+    <p class="msg" id="dlgMsg" hidden></p>
+    <div class="acts">${has ? '<button type="button" class="btn danger" id="ltClear">결과 지우기</button>' : ''}<span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary">저장</button></div>
+  </form>`;
+  if (!d.open) d.showModal();
+  const box = $('#ltRows'), fail = m => { const e = $('#dlgMsg'); e.textContent = m; e.hidden = false; };
+  const bindDel = () => box.querySelectorAll('[data-lt-del]').forEach(b => b.onclick = () => { if (box.children.length > 1) b.parentElement.remove(); else b.parentElement.querySelectorAll('input').forEach(i => { i.value = i.name === 'm' ? 100 : ''; }); });
+  const addRow = s => {
+    const empty = [...box.children].find(r => !r.querySelector('[name=s]').value.trim());
+    if (empty && s) { empty.querySelector('[name=s]').value = s; empty.querySelector('[name=v]').focus(); return; }
+    if (box.children.length >= 10) return fail('과목은 10개까지 넣을 수 있어요.');
+    box.insertAdjacentHTML('beforeend', rowHtml({ s })); bindDel(); box.lastElementChild.querySelector(s ? '[name=v]' : '[name=s]').focus();
+  };
+  bindDel();
+  $('#ltMore').onclick = () => addRow('');
+  d.querySelectorAll('[data-lt-add]').forEach(b => b.onclick = () => addRow(b.dataset.ltAdd));
+  d.querySelectorAll('[data-lt-lv]').forEach(b => b.onclick = () => { const i = d.querySelector('[name=level]'), v = b.dataset.ltLv; i.value = /반$/.test(v) && i.value && !i.value.includes(v) ? `${i.value} · ${v}` : v; });
+  $('#dlgCancel').onclick = () => d.close();
+  const save = async (test, logText) => {
+    if (!REAL) {
+      l.test = test;
+      if (logText) demoNotes().unshift({ id: `n${Date.now()}`, lead_id: l.id, kind: 'test', day: test.day || TODAY, body: logText, by_name: ME.name });
+      d.close(); render(); return toast('저장했어요 (예시라서 새로 고치면 사라져요)');
+    }
+    const { error } = await SB.from('leads').update({ test_day: test.day, test_scores: test.scores, test_level: test.level || null, test_note: test.note || null }).eq('id', l.id);
+    if (error) return fail(dbErr(error, '저장하지'));
+    if (logText) await SB.from('lead_notes').insert({ academy_id: REAL.academy.id, lead_id: l.id, kind: 'test', day: test.day || TODAY, body: logText });
+    await Promise.all([loadLeads(), loadLeadNotes()]); d.close(); render(); toast('레벨테스트 결과를 저장했어요');
+  };
+  const clr = $('#ltClear');
+  if (clr) clr.onclick = () => { if (confirm('레벨테스트 결과를 지울까요? (일지에 남긴 줄은 그대로예요)')) save({ day: null, scores: [], level: '', note: '' }); };
+  $('#ltForm').onsubmit = e => {
+    e.preventDefault();
+    const scores = [];
+    for (const r of box.children) {
+      const s = r.querySelector('[name=s]').value.trim(), vs = r.querySelector('[name=v]').value.trim(), ms = r.querySelector('[name=m]').value.trim();
+      if (!s && !vs) continue;
+      const v = Number(vs), m = ms ? Number(ms) : null;
+      if (vs === '' || !Number.isFinite(v) || v < 0) return fail(`${s || '과목'} 점수를 숫자로 적어 주세요.`);
+      if (m != null && (!Number.isFinite(m) || m <= 0)) return fail(`${s || '과목'} 만점을 확인해 주세요.`);
+      if (m != null && v > m) return fail(`${s || '과목'} 점수가 만점보다 커요.`);
+      scores.push({ s: s || '점수', v, m });
+    }
+    const el = e.target.elements, test = { day: el.day.value || TODAY, scores, level: el.level.value.trim(), note: el.note.value.trim() };
+    if (!scores.length && !test.level) return fail('점수나 레벨 중 하나는 적어 주세요.');
+    const line = leadTestText({ test }, true);
+    save(test, el.log.checked ? `레벨테스트 · ${line}${test.note ? ` · ${test.note}` : ''}`.slice(0, 1000) : '');
+  };
+}
 // 상담 목록 보기: 등록한 학생까지 모두 한 줄씩 (마지막 기록 · 연락처 · 문자 동의)
 function leadListView() {
   const list = DATA.leads.filter(l => LEAD_ST === 'all' || l.stage === LEAD_ST);
@@ -11157,7 +11242,7 @@ function leadListView() {
   <section class="card"><div class="table lead-table">
     <div class="tr th"><span>학생</span><span>단계</span><span>연락처</span><span>마지막 기록</span><span></span></div>
     ${list.map(l => { const n = leadNotes(l.id)[0], ph = leadPhone(l); return `
-      <div class="tr"><span><b ${REAL ? `class="nm-link" data-edit-lead="${l.id}" role="button" tabindex="0"` : ''}>${esc(l.name)}</b> <span class="muted small">${esc(l.grade)}</span><span class="d small" style="display:block">${esc(l.want)} · ${esc(l.src)}</span></span>
+      <div class="tr"><span><b ${REAL ? `class="nm-link" data-edit-lead="${l.id}" role="button" tabindex="0"` : ''}>${esc(l.name)}</b> <span class="muted small">${esc(l.grade)}</span><span class="d small" style="display:block">${esc(l.want)} · ${esc(l.src)}</span>${leadTestHas(l) ? `<span class="d small" style="display:block">레벨테스트 ${leadTestText(l)}</span>` : ''}</span>
         <span><span class="chip ${l.stage === 'enrolled' ? 'good' : l.stage === 'inquiry' ? 'warn' : 'info'}">${esc(stName(l.stage))}</span>${l.urgent ? ' <span class="chip crit">오늘</span>' : ''}</span>
         <span>${ph ? `${esc(leadWho(l))} ${telLink(ph)}` : '<span class="muted">없음</span>'}${l.raw && l.raw.sms_ok ? ' <span class="chip good">문자 동의</span>' : ''}</span>
         <span>${n ? `<b class="small">${md(n.day)} ${(NOTE_KIND[n.kind] || NOTE_KIND.memo)[0]}</b> <span class="muted small">${esc(n.body.slice(0, 40))}${n.body.length > 40 ? '…' : ''}</span>` : `<span class="muted small">${esc(l.next || '기록 없음')}</span>`}</span>

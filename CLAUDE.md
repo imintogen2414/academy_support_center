@@ -108,6 +108,7 @@
 - 원장 · 강사 홈 "오늘 출석 알림"(`staffAttendCard` · `staffAttendRows`, 학부모 `attendAlert`처럼): 오늘 시간표(`staffClassesToday`, 휴원 · 휴강 빼고)로 수업이 시작됐는데 아직 안 온 학생(10분 지나면 "확인 필요")을 위에, 그 아래 QR · 출석 번호 · 선생님 입력으로 들어온 출석("학생이 직접" 표시) · 숫자 줄(출석 · 지각 · 아직 · 수업 전). 강사는 볼 수 있는 학생만. 홈을 보는 동안 30초마다 `staffAttendTick`(`STAFF_ATT_TIMER`, 화면을 옮기면 `stopStaffAtt`). 휴대폰 알림: 학생이 QR · 출석 번호로 직접 출석하면 `private.push_attend`가 학부모와 함께 **담당 강사**(담당 반 `academy_members.classes` · 시간표 담당 · 직접 추가한 학생)에게도 kind attend(`20261209090000_staff_attend_push.sql`, 강사 설정 알림 종류 이름 "학생 출석"). 원장님은 홈 카드만(알림은 안 감).
 - 학원에 와야만 되는 출석(`#kiosk` 입구 출석 화면, 원장 · 강사): 출결 화면 "입구 출석 화면 열기" → 메뉴 없는 전체 화면(`kioskPage` · `bindKiosk`, 화면 꺼짐 방지)에 한국 날짜마다 하나인 오늘 QR(`checkin_qr`, "QR 인쇄"로 뽑아 붙여도 돼요(`@media print`), 서명은 `private.checkin_keys`, 그리기는 `assets/vendor/qrcode.js` = npm `qrcode-generator`를 빌드가 복사). 학생 · 학부모가 휴대폰 카메라로 찍으면 `/app#checkin/토큰` → `qr_check_in`(오늘 QR만, QR 주소는 늘 정식 주소 `SITE_URL` — Vercel 미리보기 주소는 Vercel 로그인으로 잠겨 있어서, 연결된 아이 모두 출석, 로그인 전이면 sessionStorage `asc-next`로 로그인 뒤 돌아옴). 휴대폰이 없으면 같은 화면에서 출석 번호(학부모 · 본인 휴대폰 뒤 4자리, `kiosk_find` · `kiosk_check_in`). 수업 시작 10분이 지나면 지각(`private.do_checkin`, 시간표 기준). `attendance.method`(qr · kiosk · staff) · `checked_at`이 남고 출결 화면에 "QR 15:02" 표시. 아래 "방금 출석"은 `kiosk_recent`.
 - 오늘 할 일: 반 전체 · 학생 한 명 · "학생 여러 명 골라서"(`todoPicker`, 반 이름을 누르면 그 반 모두).
+- 상담 · 등록 레벨테스트(`20261210090000_lead_level_test.sql`): 단계가 문의 → 상담 → 레벨테스트(`test`) → 체험수업 → 등록(`DATA.stages`). 결과는 `leads.test_day` · `test_scores`([{s 과목, v 점수, m 만점}], 10개까지) · `test_level`(레벨 · 추천 반) · `test_note` — 카드의 "점수 넣기" · 결과 칩(`leadTestChip`, 레벨테스트 칸 카드는 결과가 없으면 점선 "점수 넣기"), 일지 창 위 결과 줄, 목록 보기에도. 입력은 `leadTestDialog`(과목 칩 `subjList()` + `LT_SUBJ`, 레벨 칩은 반 이름 + 기초 · 중급 · 심화, "상담 일지에도 한 줄" → `lead_notes` kind test라 등록 뒤 학생 한 명 보기에도 이어져요). 칸반 칸은 `minmax(0, 1fr)`(긴 칩이 옆 칸을 밀지 않게).
 - 상담·등록: 학년(선택) · 생년월일(`birth`, 선택) · 학생 본인 연락처(`phone`, 성인 · 고등학생) · 학부모는 선택. 등록하면 트리거가 원생으로 함께 옮겨요. 강사도 메뉴 `#leads`(삭제는 원장만).
 - 현장 결제(`onsitePayDialog`): 원장이 상담에서 "등록"으로 옮기면 그 자리에서 받은 수강료 · 교재비 · 기타를 "납부 완료" 청구로 바로 남기고 영수증(`printReceipt`, 인쇄 · PDF)을 뽑아요. 수납 화면 "현장에서 받기", 납부 완료 줄의 "영수증"도 같아요. 학생 고르기의 "명단에 없는 사람 · 직접 적기"로 웹을 안 쓰는 사람도 이름만 적어 받아요(`invoices.student_id` 없이 `student_name`, "원생 명단에도 넣기" 선택).
 - 앱 없이 쓰는 학원: 학생 · 학부모가 앱에 가입하지 않아도 명단 · 출결 · 수강료 · 영수증을 모두 관리해요. 원생 명단 표의 "수강료 · 이번 달" 칸(`feeCell`: 정해 둔 수강료 - 할인, 납부 · 미납 · 청구 전 + 바로 "청구하기" · "받았어요"), 위쪽 한 줄(`fee-bar` "청구 전 n명 청구서 만들기" `billStudents` · `feeInvoice`), "여러 명 빠르게 넣기"(`quickStudentsDialog`: 줄마다 이름 · 반 · 학년 · 연락처 · 수강료 + 이번 달 청구서까지), 원생 추가 창 "이번 달 수강료 청구서도 바로 만들기". 원장 스위치 "학생 · 학부모 앱 같이 쓰기"(`academies.app_off`, `appOn()` · `appSwitch`: 끄면 앱 연결 · 연결 기다림 · 초대 안내를 숨겨요).
@@ -251,6 +252,8 @@
 51. ~~피드백: 명단에서 바로 넣기 · 고치기 · 그만두기, 현황 표 칸 밀림, 신규 · 재등록 기준~~ (완료)
 52. ~~강사도 기본으로 원생 그만두기 · 앱 연결~~ (완료)
 53. ~~학생 출석을 원장 · 강사도 학부모처럼 확인(홈 오늘 출석 알림 · 담당 강사 휴대폰 알림)~~ (완료)
+54. ~~상담 · 등록에 레벨테스트 단계 + 과목별 점수 · 레벨 칸~~ (완료)
+55. 원천세 홈택스 변환신고 파일 만들기 (국세청 파일 형식 확인 중)
 
 # 작업 메모
 - 이 클라우드 환경에서는 Supabase·jsdelivr에 직접 접속이 막혀 있다. DB는 Supabase MCP(apply_migration, execute_sql로 `set local role authenticated` + `request.jwt.claims` 시나리오 시험 후 rollback)로, 화면은 가짜 env로 빌드한 `dist/`를 Playwright로 열고 Supabase 응답을 흉내 내서 시험한다. 실제 동작은 Vercel 미리보기에서 사용자가 확인.
