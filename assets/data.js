@@ -159,6 +159,7 @@ const DATA = {
   stages: [
     { id: 'inquiry', name: '문의' },
     { id: 'consult', name: '상담' },
+    { id: 'test', name: '레벨테스트' },
     { id: 'trial', name: '체험수업' },
     { id: 'enrolled', name: '등록' }
   ],
@@ -167,7 +168,7 @@ const DATA = {
     { id: 2, name: '이도윤', grade: '초3', want: '초등 A반', src: '재원생 추천', stage: 'trial', next: '체험수업 오늘 17:00' },
     { id: 3, name: '최서준', grade: '초5', want: '초등 B반', src: '인스타그램', stage: 'trial', next: '체험 후 연락 필요' },
     { id: 4, name: '한유진', grade: '중2', want: '중등 기초반', src: '네이버 플레이스', stage: 'consult', next: '상담 10/26 (월) 16:00' },
-    { id: 5, name: '오지민', grade: '고1', want: '고등 심화반', src: '블로그', stage: 'consult', next: '레벨테스트 예약' },
+    { id: 5, name: '오지민', grade: '고1', want: '고등 심화반', src: '블로그', stage: 'test', next: '결과 상담 · 반 정하기', test: { day: null, scores: [{ s: '영어 리딩', v: 82, m: 100 }, { s: '문법', v: 68, m: 100 }], level: '고등 심화반 추천', note: '어휘는 좋은데 문법 시제가 약해요' } },
     { id: 6, name: '윤채원', grade: '초2', want: '초등 A반', src: '네이버 플레이스', stage: 'inquiry', next: '오늘 전화 필요', urgent: true },
     { id: 7, name: '송민호', grade: '중3', want: '중등 기초반', src: '전단지', stage: 'inquiry', next: '오늘 전화 필요', urgent: true }
   ],
