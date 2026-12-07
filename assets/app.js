@@ -12193,29 +12193,82 @@ function taxYearNav(label) {
   const y = +TODAY.slice(0, 4);
   return `<div class="pager"><button class="btn sm" data-tax-y="-1" aria-label="이전 해" ${TAX_Y <= y - 3 ? 'disabled' : ''}>‹</button><b>${TAX_Y}년 ${label}</b><button class="btn sm" data-tax-y="1" aria-label="다음 해" ${TAX_Y >= y ? 'disabled' : ''}>›</button></div>`;
 }
+/* 사업장현황신고 (학원 = 면세사업자, 1년에 한 번 2월 10일까지): 홈택스 신고 화면 순서대로 숫자 + 학원사업자 수입금액검토표.
+   국세청 「사업장현황신고 전자신고파일설명서(2026.1.9)」 기준 칸 — 검토표: 기본사항(시설) · 직원현황 · 총수입금액 · 주요 기본경비 · 교습현황(과목 · 단가별 수강 연인원).
+   시설처럼 장부에 없는 것은 원장님이 한 번 적어 두면 이 기기 localStorage asc-biz-학원-해에 기억해요. */
+const BIZ_FIELDS = [['roomArea', '강의실 면적', '㎡'], ['rooms', '강의실 수', '개'], ['officeArea', '사무실 면적', '㎡'], ['desks', '강의실 책상 수', '개'], ['buses', '통학버스 등 차량', '대'], ['restArea', '휴게실 면적', '㎡'],
+  ['deposit', '사업장 임차 보증금', '원'], ['officeStaff', '사무직 · 기타 직원 수', '명'], ['officePay', '사무직 · 기타 1년 급여', '원'], ['electric', '1년 전기료', '원']];
+const bizKey = y => `asc-biz-${REAL ? REAL.academy.id : 'demo'}-${y}`;
+const bizInfo = y => { try { return JSON.parse(localStorage.getItem(bizKey(y)) || 'null') || (REAL ? {} : { roomArea: 66, rooms: 3, officeArea: 12, desks: 30, buses: 0, restArea: 0, deposit: 20000000 }); } catch (e) { return {}; } };
+const BIZ_SUBJ = [[/토익|토플/, '0106'], [/국어/, '0101'], [/수학|연산|셈/, '0102'], [/사회/, '0103'], [/과학/, '0104'], [/영어|파닉스|리딩/, '0105'], [/논술/, '0109'], [/미술/, '0301'], [/피아노/, '0303'], [/태권도/, '0609'], [/코딩|컴퓨터/, '0215'], [/초등/, '0118'], [/중등/, '0119'], [/고등/, '0120']];
+const BIZ_SUBJ_NAME = { '0101': '국어', '0102': '수학', '0103': '사회', '0104': '과학', '0105': '영어', '0106': '토익 · 토플', '0109': '논술', '0118': '초등부', '0119': '중등부', '0120': '고등부', '0199': '입시관련 기타', '0215': '컴퓨터', '0301': '미술', '0303': '피아노', '0609': '태권도' };
+const bizSubj = n => (BIZ_SUBJ.find(([re]) => re.test(n || '')) || [0, '0199'])[1];
+// 교습현황: 반 · 한 달 수강료(단가)마다 수강 연인원(매달 수강 인원의 합) · 총수강료
+function bizLessons(y, tuition = 0) {
+  if (REAL) {
+    const by = {};
+    for (const i of REAL.invoices) {
+      if (!i.paid_at || !String(i.paid_at).startsWith(String(y)) || /교재/.test(i.title || '')) continue;
+      const k = `${i.class_name || '반 미지정'}|${i.amount}`, x = by[k] || (by[k] = { cls: i.class_name || '반 미지정', unit: i.amount, n: 0 });
+      x.n++;
+    }
+    return Object.values(by).map(x => ({ ...x, total: x.n * x.unit, code: bizSubj(x.cls) })).sort((a, b) => a.cls.localeCompare(b.cls, 'ko') || b.unit - a.unit);
+  }
+  // 예시 계정: 장부의 수강료를 반 인원 비율로 나눠 단가를 맞춰요 (반 · 단가 · 연인원 · 합계가 서로 맞게)
+  const months = y === +TODAY.slice(0, 4) ? +TODAY.slice(5, 7) : 12, cls = {};
+  DATA.students.forEach(x => { cls[x.cls] = (cls[x.cls] || 0) + 1; });
+  const all = sum(Object.values(cls), n => n * months) || 1;
+  return Object.entries(cls).map(([c, k]) => { const n = k * months, unit = Math.round(tuition * (n / all) / n / 1000) * 1000; return { cls: c, unit, n, total: n * unit, code: bizSubj(c) }; });
+}
 function taxBiz(s) {
-  const y = TAX_Y, now = y === +TODAY.slice(0, 4), t = taxYear(s, y), key = `biz:${y}`, due = taxInfo(key).due;
-  return `<div class="sec-row">${taxYearNav('수입')}<span class="muted small">${now ? `올해는 아직 진행 중이라 <b>오늘까지</b> 숫자예요 · ` : ''}신고 ${y + 1}년 ${md(due)}까지 ${ddChip(due)}</span></div>
-  <section class="card"><div class="card-head"><h2>① 수입금액</h2><span class="sub">홈택스 → 세금신고 → 사업장현황신고</span></div>
-    <div class="tx-form">
-      <div class="tx-r two big"><span><b>수입금액 합계</b><small>납부 확인한 수강료 + 직접 넣은 수입${t.refund ? ` − 환불 ${won(t.refund)}` : ''}</small></span>${txNum(t.revenue, '수입금액')}</div>
-    </div></section>
-  <section class="card"><div class="card-head"><h2>② 수입금액 구성</h2><span class="sub">결제 방법별로 나눠 적어요</span></div>
-    <div class="tx-form">
-      <div class="tx-r two"><span>계산서 발행금액<small>학원은 보통 없어요</small></span><b class="num">0</b></div>
-      <div class="tx-r two"><span>신용카드 매출<small>수납에서 "카드"로 받은 수강료</small></span>${txNum(t.card, '신용카드')}</div>
-      <div class="tx-r two"><span>현금영수증 매출 · 기타 매출<small>계좌이체 · 현금 수강료 ${won(t.cashy)} + 다른 수입 ${won(t.other)}${t.refund ? ` − 환불 ${won(t.refund)}` : ''} · 이 중 현금영수증을 끊어 준 만큼은 "현금영수증", 나머지는 "기타"</small></span>${txNum(t.cashy + t.other - t.refund, '현금 · 기타')}</div>
+  const y = TAX_Y, now = y === +TODAY.slice(0, 4), t = taxYear(s, y), key = `biz:${y}`, due = taxInfo(key).due, f = bizInfo(y);
+  const led = s.led.filter(e => e.day.startsWith(String(y))), out = c => sum(led.filter(e => e.kind === 'out' && (Array.isArray(c) ? c.includes(e.cat) : c.test(e.cat))), e => e.amount);
+  const inc = led.filter(e => e.kind === 'in'), tuition = sum(inc.filter(e => e.src === 'inv' && !/교재/.test(e.cat)), e => e.amount) - t.refund;
+  const support = sum(inc.filter(e => e.src !== 'inv' && /지원/.test(e.cat)), e => e.amount), etcInc = t.revenue - tuition - support;
+  const rentMonths = [...new Set(led.filter(e => e.kind === 'out' && e.cat === '임대료').map(e => e.day.slice(0, 7)))].length;
+  const rentYear = out(['임대료']), rentMonth = rentMonths ? Math.round(rentYear / rentMonths) : 0;
+  const pays = Array.from({ length: 12 }, (_, k) => s.payIn(`${y}-${String(k + 1).padStart(2, '0')}`)).flat();
+  const teachers = new Set(pays.map(x => x.person_name)).size || (REAL ? REAL.members.filter(m => m.role === 'teacher').length : 0), teacherPay = sum(pays, x => x.gross) || out(['강사 급여']);
+  const lessons = bizLessons(y, tuition), lessonSum = sum(lessons, x => x.total);
+  const row = (l, v, sub = '', cls = '') => `<div class="tx-r two ${cls}"><span>${l}${sub ? `<small>${sub}</small>` : ''}</span>${typeof v === 'number' ? txNum(v, l) : `<b class="num">${v}</b>`}</div>`;
+  const step = (no, title, where, rows, foot = '') => `<div class="tx-step"><div class="tx-step-h"><i>${no}</i><div><b>${title}</b>${where ? `<small>${where}</small>` : ''}</div></div>${rows ? `<div class="tx-form">${rows}</div>` : ''}${foot}</div>`;
+  const fv = k => +f[k] || 0, mine = k => f[k] === undefined || f[k] === '' ? '<span class="muted small">아래 "학원 시설 · 직원"에 적어 주세요</span>' : null;
+  const fRow = (k, l, sub) => { const [, , u] = BIZ_FIELDS.find(x => x[0] === k); return mine(k) ? `<div class="tx-r two"><span>${l}${sub ? `<small>${sub}</small>` : ''}</span>${mine(k)}</div>` : u === '원' ? row(l, fv(k), sub) : row(l, `${comma(fv(k)) || 0}${u}`, sub); };
+  const filled = BIZ_FIELDS.filter(([k]) => f[k] !== undefined && f[k] !== '').length;
+  const checks = [
+    [t.revenue > 0, '1년 수입이 장부에 있어요', `수입 ${won(t.revenue)}`],
+    [rentYear > 0, '임대료가 지출에 있어요', rentYear ? `1년 ${won(rentYear)} · ${rentMonths}달` : '재정 → 나간 돈에 "임대료"로 넣어 주세요'],
+    [teacherPay > 0, '강사에게 준 돈이 있어요', teacherPay ? `${teachers}명 · ${won(teacherPay)}` : '원천세 계산이나 "강사 급여" 지출을 넣어 주세요'],
+    [filled >= 6, '학원 시설 · 직원을 적었어요', `${filled}/${BIZ_FIELDS.length}칸 · 맨 아래에서 적어요`]];
+  return `<div class="sec-row">${taxYearNav('사업장현황신고')}<span class="muted small">${now ? '올해는 아직 진행 중이라 <b>오늘까지</b> 숫자예요 · ' : ''}신고 ${y + 1}년 ${md(due)}까지 ${ddChip(due)}</span></div>
+  <section class="card tx-big biz-top">
+    <div class="tx-est"><span>${y}년 학원 수입 (사업장현황신고에 적을 금액)</span><b class="num">${won(t.revenue)}</b><small class="muted">카드 ${won(t.card)} · 계좌이체 · 현금 ${won(t.cashy)} · 그 밖의 수입 ${won(t.other)}${t.refund ? ` · 환불 −${won(t.refund)}` : ''}</small></div>
+    <div class="biz-checks">${checks.map(([ok, l, d]) => `<div class="biz-ck ${ok ? 'ok' : ''}"><span>${ic(ok ? 'check' : 'help')}</span><div><b>${l}</b><small>${esc(d)}</small></div></div>`).join('')}</div>
+    <p class="muted small" style="margin:10px 0 0">학원은 부가세가 없는 면세사업자라 1년에 한 번 이 신고로 수입 · 경비를 알려요. 아래 순서대로 홈택스 화면에 옮겨 적고 <b>제출</b>만 누르면 돼요. 숫자를 누르면 복사돼요.</p>
+  </section>
+  <section class="card"><div class="card-head"><h2>홈택스에서 이렇게 신고해요</h2><span class="sub">화면 순서대로</span></div>
+    <div class="tx-steps2">
+    ${step(1, '신고 시작', `홈택스 → 세금신고 → 사업장현황신고 → 정기신고(${y}년 귀속) · 사업자번호를 고르면 기본 정보가 저절로 나와요`, '')}
+    ${step(2, '수입금액', '업종코드는 사업자등록증의 것 그대로 · 수입금액만 적어요', row('수입금액 합계', t.revenue, `납부 확인한 수강료 + 직접 넣은 수입${t.refund ? ` − 환불 ${won(t.refund)}` : ''}`, 'tot'))}
+    ${step(3, '결제 방법별 수입', '홈택스가 카드 · 현금영수증 매출을 국세청 자료로 미리 채워 줘요 · 다르면 장부에서 빠진 납부 확인을 찾아보세요',
+      row('신용카드 매출', t.card, '수납에서 "카드"로 받은 수강료') + row('현금영수증 매출 · 그 밖의 매출', t.cashy + t.other - t.refund, '계좌이체 · 현금 수강료 + 다른 수입 − 환불 · 현금영수증을 끊어 준 만큼은 "현금영수증", 나머지는 "기타"') + row('계산서 발행금액', '0', '학원은 보통 없어요'))}
+    ${step(4, '매입금액 (사업과 관련해 산 것)', '계산서 · 세금계산서 · 카드로 산 금액은 홈택스가 미리 채워 줘요 · 확인만 해요',
+      row('장부의 교재 · 비품 구입', out(['교재비', '비품']), '참고용 · 홈택스 숫자와 비교해 보세요'))}
+    ${step(5, '학원사업자 수입금액검토표 · 기본사항', '신고서 아래 "수입금액검토표 작성" → 학원사업자',
+      fRow('roomArea', '강의실 면적') + fRow('rooms', '강의실 수') + fRow('officeArea', '사무실 면적') + fRow('desks', '강의실 책상 수') + fRow('buses', '통학버스 등') + fRow('restArea', '휴게실 면적') + row('연 강좌 수', `${lessons.length}개`, '반 · 수강료마다 하나 (아래 교습현황 줄 수)'))}
+    ${step(6, '직원 현황', '', row('강사 인원', `${teachers}명`, '1년 동안 돈을 준 강사 (원천세 계산 기준)') + row('강사 1년 총급여', teacherPay, '원천세 계산의 지급액 합계 (없으면 "강사 급여" 지출)') + fRow('officeStaff', '사무직 · 기타 인원') + fRow('officePay', '사무직 · 기타 1년 급여'))}
+    ${step(7, '총수입금액 명세', '', row('수강료', tuition, '납부 확인한 수강료 − 환불') + row('고용보험기금 등 지원금', support, '"지원"이 들어간 수입 항목') + row('기타 수입', etcInc, '교재 판매 · 특강 · 캠프 같은 나머지') + row('합계', t.revenue, '', 'tot'))}
+    ${step(8, '주요 기본경비', '재정 지출 항목으로 채워요',
+      row('교재 구입(제조)비', out(['교재비']), '지출 "교재비"') + row('광고선전비', out(['홍보비']), '지출 "홍보비"') + fRow('deposit', '사업장 임차 보증금') + row('연간 임차료', rentYear, '지출 "임대료" 1년 합계') + row('월 임차료', rentMonth, rentMonths ? `${rentMonths}달 평균` : '') +
+      row('차량 유지비', out(['차량·간식']), '지출 "차량·간식" 중 차량 몫만 적어요') + (mine('electric') ? row('전기료', out(['공과금']), '지출 "공과금" 합계예요 · 전기료만 따로 알면 아래에 적어 주세요') : fRow('electric', '전기료')))}
+    ${step(9, '교습 현황', '과목(과정)마다 한 줄 · 수강 연인원 = 매달 수강 인원을 더한 수',
+      `<div class="tx-r tx-h"><span>반 · 과목 코드</span><span>연인원</span><span>한 달 수강료</span><span>총수강료</span></div>` + (lessons.map(x => `<div class="tx-r"><span><b>${esc(x.cls)}</b><small>과목 코드 ${x.code} ${BIZ_SUBJ_NAME[x.code] || ''} (홈택스 목록에서 확인)</small></span><span class="num">${x.n}</span>${txNum(x.unit, '수강단가')}${txNum(x.total, '총수강료')}</div>`).join('') || '<div class="tx-r two"><span class="muted">납부 확인한 수강료가 없어요</span><span></span></div>') + (lessons.length ? `<div class="tx-r tot"><span>합계</span><span class="num">${sum(lessons, x => x.n)}</span><span></span><b class="num">${won(lessonSum)}</b></div>` : ''))}
+    ${step(10, '제출', '', '', `<p class="muted small" style="margin:0 0 0 34px">"신고서 제출하기"를 누르면 끝이에요. 낼 세금은 없어요(면세사업자). 이 숫자는 5월 종합소득세에도 그대로 쓰여요.</p>`)}
     </div>
-    <p class="muted small">홈택스가 카드 · 현금영수증 매출을 국세청 자료로 미리 채워 줘요. 여기 숫자와 다르면 빠진 납부 확인이 없는지 수납에서 확인해 주세요.</p></section>
-  <section class="card"><div class="card-head"><h2>③ 기본사항 (1년 경비)</h2><span class="sub">재정에 넣은 지출로 채워요</span></div>
-    <div class="tx-form">
-      <div class="tx-r two"><span>임차료<small>지출 "임대료"</small></span>${txNum(t.rent, '임차료')}</div>
-      <div class="tx-r two"><span>매입액<small>지출 "교재비 · 비품"</small></span>${txNum(t.buy, '매입액')}</div>
-      <div class="tx-r two"><span>인건비<small>지출 "강사 급여"</small></span>${txNum(t.labor, '인건비')}</div>
-      <div class="tx-r two"><span>기타 제경비<small>공과금 · 통신비 · 홍보비 · 렌탈 같은 나머지</small></span>${txNum(t.etc, '기타 제경비')}</div>
-      <div class="tx-r two tot"><span>경비 합계</span><b class="num">${won(t.cost)}</b></div>
-    </div>
-    <div class="row-btns" style="margin-top:12px">${REAL ? `<button class="btn sm" data-tax-bizdoc="${y}">${ic('sheet')}월별 수입 요약 엑셀</button>` : ''}<a class="btn sm" href="${HOMETAX}" target="_blank" rel="noopener">홈택스 열기 ${ic('ext')}</a>${now ? '' : taxDoneBtn(key, s.done(key, due))}</div></section>`;
+    <div class="row-btns" style="margin-top:12px">${REAL ? `<button class="btn sm" data-tax-bizdoc="${y}">${ic('sheet')}월별 수입 요약 엑셀</button>` : ''}<a class="btn sm" href="${HOMETAX}" target="_blank" rel="noopener">홈택스 열기 ${ic('ext')}</a>${now ? '' : taxDoneBtn(key, s.done(key, due))}</div></section>
+  <section class="card"><div class="card-head"><h2>학원 시설 · 직원 (${y}년)</h2><span class="sub">장부에 없는 칸 · 한 번 적으면 이 기기에 기억해요</span></div>
+    <div class="biz-form">${BIZ_FIELDS.map(([k, l, u]) => `<label class="f">${l}<span class="biz-in"><input data-biz-f="${k}" inputmode="${u === '㎡' ? 'decimal' : 'numeric'}" value="${f[k] === undefined ? '' : esc(u === '원' ? comma(f[k]) : String(f[k]))}" placeholder="${k === 'electric' ? '모르면 비워 두세요' : '0'}"><i>${u}</i></span></label>`).join('')}</div>
+    <p class="muted small" style="margin:8px 0 0">면적은 임대차 계약서 · 교육청 학원 등록증에서 확인해요. 사무직 직원이 없으면 0으로 적어요.</p></section>`;
 }
 /* 종합소득세: 원장님 본인 공제(tax_profiles, 본인 것만 · 해마다 한 줄)로 계산하고 홈택스 신고 화면 순서대로 숫자를 보여 줘요.
    간편장부 기준 · 학원 사업소득만 · 참고용. 인적공제 1명 150만(70세 이상 +100만 · 장애인 +200만) · 국민연금 전액 · 노란우산(소득 4천만 이하 600만 · 1억 이하 400만 · 넘으면 200만)
@@ -12337,6 +12390,16 @@ function bindTax() {
   on('[data-tax-y]', b => { TAX_Y += +b.dataset.taxY; render(); });
   on('[data-tax-done]', b => { b.disabled = true; taxMark(b.dataset.taxDone, b.dataset.on === '1'); });
   on('[data-tax-bizdoc]', b => makePaperDoc('biz', +b.dataset.taxBizdoc));
+  document.querySelectorAll('[data-biz-f]').forEach(inp => {
+    const u = (BIZ_FIELDS.find(x => x[0] === inp.dataset.bizF) || [])[2];
+    if (u === '원') inp.oninput = () => { inp.value = comma(inp.value); };
+    inp.onchange = () => {
+      const f = bizInfo(TAX_Y), raw = inp.value.trim(), v = raw === '' ? '' : u === '㎡' ? Math.max(0, +raw.replace(/[^0-9.]/g, '') || 0) : numOf(raw);
+      if (v === '') delete f[inp.dataset.bizF]; else f[inp.dataset.bizF] = v;
+      try { localStorage.setItem(bizKey(TAX_Y), JSON.stringify(f)); } catch (e) { /* 이번만 */ }
+      render(); toast('적어 뒀어요 · 이 기기에 기억해요');
+    };
+  });
   on('[data-act="whtFile"]', () => whtFileDialog(TAX_M));
   on('[data-act="simpleFile"]', () => simpleFileDialog(TAX_M));
   on('[data-act="dailyFile"]', () => dailyFileDialog(TAX_M));
