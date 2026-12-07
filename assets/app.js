@@ -12025,7 +12025,8 @@ function taxWht(s) {
       ${groups.map(g => `<div class="tx-r"><span><b>${g.code || '?'}</b> ${g.label}</span><span class="num">${g.cnt}</span>${txNum(g.g, '총지급액')}${txNum(g.it, '소득세')}</div>`).join('')}
       <div class="tx-r tot"><span><b>A99</b> 총합계</span><span class="num">${tot.cnt}</span>${txNum(tot.g, '총지급액')}${txNum(tot.it, '소득세')}</div>
     </div>
-    <div class="row-btns" style="margin-top:12px"><a class="btn sm" href="${HOMETAX}" target="_blank" rel="noopener">홈택스 열기 ${ic('ext')}</a>${taxDoneBtn(`wht:${m}`, s.done(`wht:${m}`, due))}</div></section>
+    <div class="row-btns" style="margin-top:12px">${ROLE === 'owner' || can('payroll') || can('finance') ? `<button class="btn sm primary" data-act="whtFile">${ic('download')}홈택스 신고 파일 받기</button>` : ''}<a class="btn sm" href="${HOMETAX}" target="_blank" rel="noopener">홈택스 열기 ${ic('ext')}</a>${taxDoneBtn(`wht:${m}`, s.done(`wht:${m}`, due))}</div>
+    <p class="muted small tx-file-note">${ic('help')}<span>숫자를 하나씩 옮겨 적는 대신 <b>신고 파일</b>을 받아 홈택스 "파일 변환신고"에 올리면 검증 뒤 제출만 누르면 돼요. 국세청 전산매체 제출요령(2026.5.16) 형식이에요.</span></p></section>
   <section class="card"><div class="card-head"><h2>② 지방소득세 (위택스)</h2><span class="sub">특별징수 · 홈택스 신고 뒤 "위택스로 바로 신고"를 눌러도 돼요</span></div>
     <div class="tx-form"><div class="tx-r two"><span>납부할 지방소득세 (소득세의 10%)</span>${txNum(tot.lt, '지방소득세')}</div><div class="tx-r two"><span>원천징수 합계 (소득세 + 지방소득세)</span><b class="num">${won(tot.it + tot.lt)}</b></div></div></section>
   ${fl.length ? `<section class="card"><div class="card-head"><h2>③ 간이지급명세서 (사업소득)</h2><span class="sub">${md(taxInfo(`simple:${m}`).due)}까지 · 지급명세서 → 간이지급명세서(거주자의 사업소득)</span></div>
@@ -12038,6 +12039,63 @@ function taxWht(s) {
       ${dl.map(x => `<div class="tx-r"><span>${esc(x.person_name)}</span><span class="num">${x.days || ''}</span>${txNum(x.gross, '지급액')}${txNum(x.income_tax, '소득세')}</div>`).join('')}</div>
     <div class="row-btns" style="margin-top:12px">${taxDoneBtn(`daily:${m}`, s.done(`daily:${m}`, taxInfo(`daily:${m}`).due))}</div></section>` : ''}`;
 }
+/* 원천세 홈택스 신고 파일 (assets/whtfile.js가 국세청 형식대로 만들어요)
+   사업장 정보(사업자번호 · 홈택스 아이디 · 상호 · 대표자 · 주소 · 전화 · 이메일)는 이 기기 localStorage asc-wht-학원에 기억해요. 개인 주민번호는 이 신고서에 없어요. */
+const WHT_CODE = { wage: 'A01', daily: 'A03', freelance: 'A25' };
+const loadEuckr = () => window.EUCKR ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/assets/vendor/euckr.js'; sc.onload = ok; sc.onerror = () => no(new Error('load')); document.head.appendChild(sc); });
+const whtKey = () => `asc-wht-${REAL ? REAL.academy.id : 'demo'}`;
+function whtInfo() {
+  let v = {}; try { v = JSON.parse(localStorage.getItem(whtKey()) || '{}') || {}; } catch (e) { v = {}; }
+  const a = REAL ? REAL.academy : DATA.academy;
+  return { name: a.name || '', ceo: ROLE === 'owner' ? ME.name : '', ...(REAL ? {} : { bizno: '123-45-67890', hometaxId: 'example01' }), ...v };
+}
+function whtFileDialog(m) {
+  const s = taxSrc(), p = s.payIn(m), due = taxInfo(`wht:${m}`).due, late = TODAY > due, info = whtInfo();
+  const rows = p.map(x => ({ code: WHT_CODE[x.kind || 'freelance'] || '', cnt: 1, gross: x.gross, tax: x.income_tax }));
+  const odd = p.filter(x => !WHT_CODE[x.kind || 'freelance']);
+  const d = dialogEl();
+  const f = (k, label, ph, extra = '') => `<label class="f">${label}<input name="${k}" value="${esc(info[k] || '')}" placeholder="${ph}" ${extra}></label>`;
+  d.innerHTML = `<form method="dialog" class="dlg" id="whtForm" novalidate>
+    <h2>${+m.slice(5)}월 지급분 원천세 신고 파일</h2>
+    <p class="muted small" style="margin:-6px 0 0">홈택스 "파일 변환신고"에 올리는 파일이에요. ${late ? `<b>신고 기한(${md(due)})이 지나서 기한 후 신고로 만들어요.</b>` : `정기 신고 · ${md(due)}까지`}</p>
+    ${p.some(x => x.guess) ? `<p class="tx-hint">${ic('help')}<span>원천세 계산에 넣은 지급이 없어 "강사 급여" 지출을 프리랜서 3.3%로 어림한 숫자예요. 실제와 다르면 <a href="#admin/payroll">원천세 계산</a>에서 강사마다 넣고 다시 받아 주세요.</span></p>` : ''}
+    ${odd.length ? `<p class="msg">"직접 넣은 것" 구분인 지급(${odd.map(x => esc(x.person_name)).join(', ')})은 소득 종류를 몰라 파일에 넣을 수 없어요. 원천세 계산에서 구분을 골라 주세요.</p>` : ''}
+    <div class="grid2 even">${f('bizno', '사업자등록번호 *', '123-45-67890', 'inputmode="numeric" maxlength="12"')}${f('hometaxId', '홈택스 아이디 *', '홈택스에 로그인하는 아이디', 'maxlength="20" autocomplete="off"')}</div>
+    <div class="grid2 even">${f('name', '상호 (학원 이름) *', '하늘영어학원', 'maxlength="30"')}${f('ceo', '대표자 이름 *', '홍길동', 'maxlength="15"')}</div>
+    ${f('addr', '사업장 주소', '경기 수원시 영통구 …', 'maxlength="35"')}
+    <div class="grid2 even">${f('tel', '사업장 전화', '031-123-4567', 'type="tel" maxlength="14"')}${f('email', '이메일', 'owner@example.com', 'type="email" maxlength="50"')}</div>
+    <div class="tx-form wht-sum">
+      <div class="tx-r tx-h"><span>코드 · 소득 종류</span><span>인원</span><span>총지급액</span><span>소득세</span></div>
+      <div id="whtLines"></div>
+    </div>
+    <ol class="tx-steps small"><li>파일을 받아요 (이름 예: ${esc(ymdc(TODAY))}C103900.${late ? '03' : '01'})</li><li>홈택스 → 세금신고 → 원천세 신고 → <b>파일 변환신고</b>에서 파일을 골라요 (메뉴 이름은 조금 다를 수 있어요)</li><li>형식 검증 · 내용 검증이 끝나면 <b>제출</b>을 눌러요. 지방소득세(소득세의 10%)는 위택스에서 따로 내요</li></ol>
+    <p class="muted small">주민등록번호는 이 신고서에 들어가지 않아요. 사업장 정보는 이 기기에만 기억해요. 검증에서 오류가 나면 그 문구를 "센터에 문의하기"로 보내 주세요.</p>
+    <p class="msg" id="dlgMsg" hidden></p>
+    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary">${ic('download')}신고 파일 받기</button></div>
+  </form>`;
+  if (!d.open) d.showModal();
+  const fail = t => { const e = $('#dlgMsg'); e.innerHTML = t; e.hidden = false; };
+  $('#dlgCancel').onclick = () => d.close();
+  const NAME = { A01: '근로소득 간이세액', A03: '일용근로소득', A10: '근로소득 가감계', A25: '사업소득 매월징수', A30: '사업소득 가감계', A99: '총합계' };
+  const read = () => Object.fromEntries(['bizno', 'hometaxId', 'name', 'ceo', 'addr', 'tel', 'email'].map(k => [k, d.querySelector(`[name=${k}]`).value.trim()]));
+  const make = () => window.WHT_FILE.build(read(), rows.filter(r => r.code), { month: m, today: TODAY, late });
+  loadEuckr().then(() => {
+    const r = window.WHT_FILE.build({ bizno: '0000000000', hometaxId: 'x', name: 'x', ceo: 'x' }, rows.filter(x => x.code), { month: m, today: TODAY, late });
+    $('#whtLines').innerHTML = r.errs ? `<p class="muted small">${esc(r.errs.join(' '))}</p>` : r.lines.map(x => `<div class="tx-r ${x.code === 'A99' ? 'tot' : ''}"><span><b>${x.code}</b> ${NAME[x.code] || ''}</span><span class="num">${x.cnt}</span><b class="num">${comma(x.gross)}</b><b class="num">${comma(x.tax)}</b></div>`).join('');
+  }).catch(() => fail('한글 코드 표를 불러오지 못했어요. 새로 고친 뒤 다시 해 주세요.'));
+  $('#whtForm').onsubmit = async e => {
+    e.preventDefault();
+    try { await loadEuckr(); } catch (er) { return fail('한글 코드 표를 불러오지 못했어요. 새로 고친 뒤 다시 해 주세요.'); }
+    const v = read(), r = make();
+    if (r.errs) return fail(r.errs.map(esc).join('<br>'));
+    if (r.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${r.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요? (상호 · 이름을 고쳐도 돼요)`)) return;
+    try { localStorage.setItem(whtKey(), JSON.stringify(v)); } catch (er) { /* 이번만 */ }
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })), download: r.name });
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    d.close(); toast(`${r.name} 파일을 받았어요 · 홈택스 "파일 변환신고"에 올려 주세요${REAL ? '' : ' (예시 숫자예요)'}`);
+  };
+}
+const ymdc = s => String(s).replace(/\D/g, '').slice(0, 8);
 function taxYearNav(label) {
   const y = +TODAY.slice(0, 4);
   return `<div class="pager"><button class="btn sm" data-tax-y="-1" aria-label="이전 해" ${TAX_Y <= y - 3 ? 'disabled' : ''}>‹</button><b>${TAX_Y}년 ${label}</b><button class="btn sm" data-tax-y="1" aria-label="다음 해" ${TAX_Y >= y ? 'disabled' : ''}>›</button></div>`;
@@ -12186,6 +12244,7 @@ function bindTax() {
   on('[data-tax-y]', b => { TAX_Y += +b.dataset.taxY; render(); });
   on('[data-tax-done]', b => { b.disabled = true; taxMark(b.dataset.taxDone, b.dataset.on === '1'); });
   on('[data-tax-bizdoc]', b => makePaperDoc('biz', +b.dataset.taxBizdoc));
+  on('[data-act="whtFile"]', () => whtFileDialog(TAX_M));
   on('[data-act="taxDed"]', b => taxDedDialog(+b.dataset.year));
 }
 

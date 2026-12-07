@@ -19,6 +19,13 @@ cpSync('node_modules/qrcode-generator/dist/qrcode.js', `${out}/assets/vendor/qrc
 // 넘버스(.numbers) 읽기 · 쓰기 — SheetJS 0.20.3 (Apache-2.0, npm @e965/xlsx). 넘버스 파일을 고를 때만 불러와요
 cpSync('node_modules/@e965/xlsx/dist/xlsx.full.min.js', `${out}/assets/vendor/xlsx.full.min.js`);
 cpSync('node_modules/@e965/xlsx/dist/xlsx.zahl.js', `${out}/assets/vendor/xlsx.zahl.js`);
+// 원천세 홈택스 변환신고 파일의 한글 코드(KS X 1001 완성형 = EUC-KR) 표: 0xA1A1부터 94×94 칸 순서의 글자(없는 칸은 \0). whtfile.js가 써요
+{
+  const dec = new TextDecoder('euc-kr'); let t = '';
+  for (let a = 0xA1; a <= 0xFE; a++) for (let b = 0xA1; b <= 0xFE; b++) { const c = dec.decode(Uint8Array.from([a, b])); t += c.length === 1 && c !== '\ufffd' ? c : '\0'; }
+  if (t.length !== 8836 || t[1410] !== '가') throw new Error('euc-kr 표를 만들지 못했어요');
+  writeFileSync(`${out}/assets/vendor/euckr.js`, `window.EUCKR=${JSON.stringify(t)};\n`);
+}
 // 사진 무료로 읽기 — Tesseract.js 7 (Apache-2.0) + 한글 · 영어 글자 파일(best_int). LSTM 읽기 프로그램 3가지(기기에 맞는 것 하나만 받아요). 사진을 고를 때만 불러와요
 mkdirSync(`${out}/assets/vendor/tess/lang`, { recursive: true });
 for (const f of ['tesseract.min.js', 'worker.min.js']) cpSync(`node_modules/tesseract.js/dist/${f}`, `${out}/assets/vendor/tess/${f}`);

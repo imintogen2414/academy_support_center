@@ -1,0 +1,108 @@
+/* 원천세 홈택스 변환신고 파일 — 국세청 「원천세 이행상황신고서 전산매체 제출요령(2026.5.16)」 그대로
+   - LINE SEQUENTIAL: 줄(레코드)마다 CR/LF, 줄마다 정해진 바이트 길이
+   - 한글은 2바이트 완성형(KS X 1001 = EUC-KR). 표는 빌드가 만든 /assets/vendor/euckr.js(window.EUCKR, 94×94 순서)
+   - 문자 칸은 왼쪽부터 쓰고 남는 자리는 빈칸, 숫자 칸은 앞을 0으로 채움(음수는 '-' + 0 채움)
+   - 레코드: 21 Header(400) → 22 환급세액 조정(200) → 23 원천징수 명세 및 납부세액(150, 금액이 있는 소득만 + 가감계 + A99 총합계)
+   - 파일 이름: 작성일자(YYYYMMDD) + C103900 + . + 신고구분상세코드(01 정기 · 03 기한 후)
+   주민등록번호 같은 개인 정보는 이 신고서에 들어가지 않아요. 화면(app.js whtFileDialog)과 node 시험이 같이 써요. */
+(function (root) {
+  const FORM = 'C103900';
+  // 소득 코드 → 가감계 코드 (학원에서 쓰는 것: 근로 간이세액 A01 · 일용 A03 → A10, 사업 매월징수 A25 → A30)
+  const SUB = { A01: 'A10', A02: 'A10', A03: 'A10', A25: 'A30' };
+  const ORDER = ['A01', 'A02', 'A03', 'A10', 'A25', 'A30', 'A99'];
+  let MAP = null;
+  function encMap() {
+    if (MAP) return MAP;
+    const t = root.EUCKR;
+    if (!t || t.length !== 8836) throw new Error('euckr_table');
+    MAP = new Map();
+    for (let i = 0; i < t.length; i++) { const c = t[i]; if (c !== '\0' && !MAP.has(c)) MAP.set(c, [0xA1 + Math.floor(i / 94), 0xA1 + (i % 94)]); }
+    return MAP;
+  }
+  // 글자 → 바이트 (완성형에 없는 글자는 '?'로 바꾸고 bad에 모아요)
+  function encode(s, bad) {
+    const m = encMap(), out = [];
+    for (const ch of String(s == null ? '' : s)) {
+      const cp = ch.codePointAt(0);
+      if (cp >= 0x20 && cp < 0x7F) out.push(cp);
+      else if (cp < 0x20 || cp === 0x7F) out.push(0x20);
+      else { const b = m.get(ch); if (b) out.push(b[0], b[1]); else { if (bad && !bad.includes(ch)) bad.push(ch); out.push(0x3F); } }
+    }
+    return out;
+  }
+  // 문자 칸: 왼쪽부터 · 남으면 빈칸 · 넘치면 2바이트 글자를 반으로 자르지 않게 잘라요
+  function chr(v, len, bad) {
+    const b = encode(v, bad), out = [];
+    for (let i = 0; i < b.length;) { const w = b[i] >= 0x80 ? 2 : 1; if (out.length + w > len) break; for (let k = 0; k < w; k++) out.push(b[i + k]); i += w; }
+    while (out.length < len) out.push(0x20);
+    return out;
+  }
+  // 숫자 칸: 정수 · 앞을 0으로 (음수는 맨 앞 '-')
+  function num(v, len) {
+    const n = Math.round(Number(v) || 0), s = String(Math.abs(n));
+    if (s.length > (n < 0 ? len - 1 : len)) throw new Error('num_overflow');
+    const t = n < 0 ? '-' + s.padStart(len - 1, '0') : s.padStart(len, '0');
+    return [...t].map(c => c.charCodeAt(0));
+  }
+  const ym = s => String(s).replace(/\D/g, '').slice(0, 6);
+  const ymd = s => String(s).replace(/\D/g, '').slice(0, 8);
+  const nextYm = m => { const [y, mo] = [+m.slice(0, 4), +m.slice(4, 6)]; return mo === 12 ? `${y + 1}01` : `${y}${String(mo + 1).padStart(2, '0')}`; };
+  function rec(fields, len) {
+    const out = [].concat(...fields);
+    if (out.length !== len) throw new Error(`record_len ${out.length}/${len}`);
+    return out;
+  }
+  /* info: { bizno 사업자번호, hometaxId 홈택스 아이디, name 상호, ceo 대표자, addr, tel, email }
+     opt: { month 'YYYY-MM' 귀속 · 지급 달, today 'YYYY-MM-DD', late: 기한 후 신고면 true }
+     rows: [{ code: 'A01'|'A03'|'A25', cnt 인원, gross 총지급액, tax 소득세 }] (같은 코드는 합쳐요) */
+  function build(info, rows, opt) {
+    const bad = [], errs = [];
+    const bizno = String(info.bizno || '').replace(/\D/g, ''), hid = String(info.hometaxId || '').trim();
+    if (bizno.length !== 10) errs.push('사업자등록번호 10자리를 넣어 주세요.');
+    if (!hid) errs.push('홈택스 아이디를 넣어 주세요.');
+    else if (!/^[\x21-\x7e]{1,20}$/.test(hid)) errs.push('홈택스 아이디는 영문 · 숫자 20자까지예요.');
+    if (!String(info.name || '').trim()) errs.push('상호(학원 이름)를 넣어 주세요.');
+    if (!String(info.ceo || '').trim()) errs.push('대표자 이름을 넣어 주세요.');
+    const by = {};
+    for (const r of rows || []) {
+      if (!SUB[r.code]) { errs.push(`소득 코드 ${r.code || '(없음)'}는 이 파일로 낼 수 없어요. 원천세 계산에서 강사 구분(프리랜서 · 일용직 · 근로)을 골라 주세요.`); continue; }
+      const x = by[r.code] || (by[r.code] = { cnt: 0, gross: 0, tax: 0 });
+      x.cnt += Math.round(+r.cnt || 0); x.gross += Math.round(+r.gross || 0); x.tax += Math.round(+r.tax || 0);
+    }
+    const codes = Object.keys(by);
+    if (!codes.length) errs.push('이 달에 신고할 지급이 없어요.');
+    for (const c of codes) { const x = by[c]; if (x.cnt < 1 || x.gross <= x.cnt) errs.push(`${c}: 인원은 1명 이상, 총지급액은 인원보다 커야 해요.`); if (x.tax < 0) errs.push(`${c}: 소득세가 음수예요.`); }
+    if (errs.length) return { errs };
+    const month = ym(opt.month), today = ymd(opt.today), late = !!opt.late;
+    const detail = late ? '03' : '01', submit = late ? today.slice(0, 6) : nextYm(month);
+    // 가감계 · 총합계 (명세 줄은 납부세액 0, 가감계 줄에 납부세액)
+    const subs = {};
+    for (const c of codes) { const s = SUB[c], x = by[c], t = subs[s] || (subs[s] = { cnt: 0, gross: 0, tax: 0 }); t.cnt += x.cnt; t.gross += x.gross; t.tax += x.tax; }
+    const all = Object.values(subs).reduce((a, x) => ({ cnt: a.cnt + x.cnt, gross: a.gross + x.gross, tax: a.tax + x.tax }), { cnt: 0, gross: 0, tax: 0 });
+    const lines23 = [];
+    for (const c of ORDER) {
+      const isSub = c in subs || c === 'A99', x = c === 'A99' ? all : by[c] || subs[c];
+      if (!x) continue;
+      lines23.push({ code: c, sub: isSub, ...x, pay: isSub ? x.tax : 0 });
+    }
+    const L = [];
+    // 21 Header (400)
+    L.push(rec([
+      chr('21', 2), chr(FORM, 7), chr(bizno, 13), chr('14', 2), chr('01', 2), chr(detail, 2), chr('F01', 3),
+      chr(month, 6), chr(month, 6), chr(submit, 6), chr(hid, 20), chr('FF001', 5),
+      chr('', 10), chr('', 30), chr('', 6), chr('', 14), // 세무대리인 (없음)
+      chr(info.name, 30, bad), chr(info.addr || '', 70, bad), chr(info.tel || '', 14, bad), chr(info.email || '', 50, bad), chr(info.ceo, 30, bad),
+      chr('01', 2), // 원천신고구분: 매월
+      chr('N', 1), chr('N', 1), chr('N', 1), chr('N', 1), chr('N', 1), chr('N', 1), chr('N', 1), chr('N', 1), // 연말정산 · 소득처분 · 환급신청 · 일괄납부 · 사업자단위 · 부표 · 승계 · 기납부
+      chr('', 3), chr('', 20), chr(today, 8), chr('9000', 4), chr('', 27)
+    ], 400));
+    // 22 환급세액 조정 (200) — 환급할 세액이 없는 학원 기준 모두 0
+    L.push(rec([chr('22', 2), chr(FORM, 7), ...Array.from({ length: 12 }, () => num(0, 15)), chr('', 11)], 200));
+    // 23 원천징수 명세 및 납부세액 (150)
+    for (const r of lines23) L.push(rec([chr('23', 2), chr(FORM, 7), chr(r.code, 3), num(r.cnt, 15), num(r.gross, 15), num(r.tax, 15), num(0, 15), num(0, 15), num(0, 15), num(r.pay, 15), num(0, 15), chr('', 18)], 150));
+    const bytes = new Uint8Array(L.reduce((a, l) => a + l.length + 2, 0));
+    let p = 0; for (const l of L) { bytes.set(l, p); p += l.length; bytes[p++] = 13; bytes[p++] = 10; }
+    return { name: `${today}${FORM}.${detail}`, bytes, lines: lines23, total: all, submit, detail, bad };
+  }
+  root.WHT_FILE = { build, encode, SUB };
+})(typeof window !== 'undefined' ? window : globalThis);

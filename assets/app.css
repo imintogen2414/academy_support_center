@@ -1646,6 +1646,9 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .tx-est b { font-size: 34px; letter-spacing: -1px; color: var(--blue-600); }
 .tx-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 16px; }
 .tx-note .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.tx-file-note { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0 0; }
+.tx-file-note .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.wht-sum { margin: 4px 0 10px; }
 @media (max-width: 640px) {
   .tx-r { grid-template-columns: minmax(0, 1fr) auto; }
   .tx-r > span:first-child { grid-column: 1 / -1; }
