@@ -12130,7 +12130,7 @@ function taxWht(s) {
       <div class="tx-r tot"><span><b>A99</b> 총합계</span><span class="num">${tot.cnt}</span>${txNum(tot.g, '총지급액')}${txNum(tot.it, '소득세')}</div>
     </div>
     <div class="row-btns" style="margin-top:12px">${ROLE === 'owner' || can('payroll') || can('finance') ? `<button class="btn sm primary" data-act="whtFile">${ic('download')}홈택스 신고 파일 받기</button>` : ''}<a class="btn sm" href="${HOMETAX}" target="_blank" rel="noopener">홈택스 열기 ${ic('ext')}</a>${taxDoneBtn(`wht:${m}`, s.done(`wht:${m}`, due))}</div>
-    <p class="muted small tx-file-note">${ic('help')}<span>숫자를 하나씩 옮겨 적는 대신 <b>신고 파일</b>을 받아 홈택스 "파일 변환신고"에 올리면 검증 뒤 제출만 누르면 돼요. 국세청 전산매체 제출요령(2026.5.16) 형식이에요.</span></p></section>
+    <p class="muted small tx-file-note">${ic('help')}<span>숫자를 하나씩 옮겨 적는 대신 <b>신고 파일</b>을 받아 홈택스 "파일 변환신고"에 올리면 검증 뒤 제출만 누르면 돼요. 국세청 전산매체 제출요령(2026.5.16) 형식이에요. 받기 전에 파일 모양을 미리 보여 드리고, 받은 파일이 <b>?</b> 아이콘으로 보여도 정상이에요.</span></p></section>
   <section class="card"><div class="card-head"><h2>② 지방소득세 (위택스)</h2><span class="sub">특별징수 · 홈택스 신고 뒤 "위택스로 바로 신고"를 눌러도 돼요</span></div>
     <div class="tx-form"><div class="tx-r two"><span>납부할 지방소득세 (소득세의 10%)</span>${txNum(tot.lt, '지방소득세')}</div><div class="tx-r two"><span>원천징수 합계 (소득세 + 지방소득세)</span><b class="num">${won(tot.it + tot.lt)}</b></div></div></section>
   ${fl.length ? `<section class="card"><div class="card-head"><h2>③ 간이지급명세서 (사업소득)</h2><span class="sub">${md(taxInfo(`simple:${m}`).due)}까지 · 지급명세서 → 간이지급명세서(거주자의 사업소득)</span></div>
@@ -12175,7 +12175,7 @@ function whtFileDialog(m) {
     <ol class="tx-steps small"><li>파일을 받아요 (이름 예: ${esc(ymdc(TODAY))}C103900.${late ? '03' : '01'})</li><li>홈택스 → 세금신고 → 원천세 신고 → <b>파일 변환신고</b>에서 파일을 골라요 (메뉴 이름은 조금 다를 수 있어요)</li><li>형식 검증 · 내용 검증이 끝나면 <b>제출</b>을 눌러요. 지방소득세(소득세의 10%)는 위택스에서 따로 내요</li></ol>
     <p class="muted small">주민등록번호는 이 신고서에 들어가지 않아요. 사업장 정보는 이 기기에만 기억해요. 검증에서 오류가 나면 그 문구를 "센터에 문의하기"로 보내 주세요.</p>
     <p class="msg" id="dlgMsg" hidden></p>
-    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary">${ic('download')}신고 파일 받기</button></div>
+    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary">미리 보기 ›</button></div>
   </form>`;
   if (!d.open) d.showModal();
   const fail = t => { const e = $('#dlgMsg'); e.innerHTML = t; e.hidden = false; };
@@ -12194,12 +12194,53 @@ function whtFileDialog(m) {
     if (r.errs) return fail(r.errs.map(esc).join('<br>'));
     if (r.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${r.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요? (상호 · 이름을 고쳐도 돼요)`)) return;
     try { localStorage.setItem(whtKey(), JSON.stringify(v)); } catch (er) { /* 이번만 */ }
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })), download: r.name });
-    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    d.close(); toast(`${r.name} 파일을 받았어요 · 홈택스 "파일 변환신고"에 올려 주세요${REAL ? '' : ' (예시 숫자예요)'}`);
+    fileReview(d, $('#whtForm'), [{ name: r.name, bytes: r.bytes, what: `${+m.slice(5)}월 지급분 원천세 이행상황신고서 · ${late ? '기한 후 신고 (끝 .03)' : '정기 신고 (끝 .01)'}` }], {
+      rec: { 21: '신고서 머리', 22: '환급 조정', 23: '원천징수 명세' }, steps: $('#whtForm ol.tx-steps') ? $('#whtForm ol.tx-steps').outerHTML : '',
+      warn: late ? `${+m.slice(5)}월분 신고 기한(${md(due)})이 지나서 <b>기한 후 신고</b>(파일 끝 .03)로 만들었어요. 지난달 것을 내려던 거라면 창을 닫고 원천세 탭에서 달을 다시 골라 주세요.` : '',
+      done: () => { d.close(); toast(`${r.name} 파일을 받았어요 · 홈택스 "파일 변환신고"에 올려 주세요${REAL ? '' : ' (예시 숫자예요)'}`); } });
   };
 }
 const ymdc = s => String(s).replace(/\D/g, '').slice(0, 8);
+/* 홈택스 파일 미리 보기 — 받기 전에 파일 이름 · 받으면 보이는 모양 · 레코드 수 · 내용(주민번호는 가려서)을 보여 주고 "다운로드"를 눌러야 받아요.
+   d = 열린 dialog, form = 입력 폼(숨겼다가 "고치기"로 다시), files = [{ name, bytes, what }],
+   o = { rec: { 레코드: 이름 }, warn: 경고 html, steps: 올리는 법 html, rrns: 가릴 주민번호들, done: 받은 뒤 할 일 } */
+const FILE_ICON_NOTE = '받은 파일은 맥에서는 <b>?</b> 아이콘, 윈도우에서는 흰 종이 아이콘으로 보여요. 국세청이 정한 이름(끝이 .01 · .890 같은 숫자)이라 그런 거고 <b>정상</b>이에요. 파일을 열거나 이름을 바꾸지 말고 홈택스에 그대로 올려 주세요.';
+const frRrns = d => [...d.querySelectorAll('[data-rrn], [name=rrn], [name=ceoRrn]')].map(i => i.value.replace(/\D/g, '')).filter(v => v.length === 13);
+function fileReview(d, form, files, o = {}) {
+  const dec = new TextDecoder('euc-kr'), mask = t => (o.rrns || []).reduce((a, r) => a.split(r).join(`${r.slice(0, 6)}*******`), t);
+  const split = b => { const out = []; let st = 0; for (let i = 0; i < b.length; i++) if (b[i] === 10) { out.push(b.slice(st, b[i - 1] === 13 ? i - 1 : i)); st = i + 1; } return out; };
+  const card = f => {
+    const L = split(f.bytes), txt = L.map(l => mask(dec.decode(l))), cnt = {}, lens = [...new Set(L.map(l => l.length))];
+    txt.forEach(t => { const k = /^\d/.test(t) ? t.slice(0, 2) : t[0]; cnt[k] = (cnt[k] || 0) + 1; });
+    const ext = f.name.includes('.') ? f.name.split('.').pop() : '';
+    const show = txt.slice(0, 60).map((t, i) => `<span class="fr-no">${String(i + 1).padStart(3, ' ')}</span>${esc(t.replace(/ +$/, ''))}`).join('\n');
+    return `<section class="fr-file">
+      <div class="fr-head"><div class="fr-mock" aria-hidden="true"><span class="fr-paper"><i>?</i><small>${esc(ext)}</small></span><span class="fr-cap">${esc(f.name)}</span><span class="fr-tip">받으면 이렇게 보여요</span></div>
+        <div class="fr-meta"><b class="fr-name">${esc(f.name)}</b><span>${esc(f.what)}</span><span class="muted small">${L.length}줄 · ${comma(f.bytes.length)}바이트 · 한 줄 ${lens.join(' · ')}바이트 · 한글은 EUC-KR</span>
+          <div class="fr-recs">${Object.entries(cnt).map(([k, c]) => `<span class="chip">${esc(k)}${(f.rec || o.rec || {})[k] ? ` ${esc((f.rec || o.rec)[k])}` : ''} · ${c}줄</span>`).join('')}</div></div></div>
+      <details class="fr-more"><summary>파일 안 내용 보기 (주민등록번호는 가려서 보여 드려요)</summary><pre class="fr-pre">${show}${txt.length > 60 ? `\n… ${txt.length - 60}줄 더` : ''}</pre></details>
+    </section>`;
+  };
+  const box = document.createElement('div');
+  box.className = 'dlg fr';
+  box.innerHTML = `<h2>받을 파일 미리 보기</h2>
+    <p class="muted small" style="margin:-6px 0 0">아직 받지 않았어요. 파일 이름과 내용을 확인한 뒤 아래 <b>다운로드</b>를 눌러 주세요.</p>
+    ${o.warn ? `<p class="tx-hint warn">${ic('help')}<span>${o.warn}</span></p>` : ''}
+    ${files.map(card).join('')}
+    <p class="tx-hint">${ic('help')}<span>${FILE_ICON_NOTE}</span></p>
+    ${o.steps ? `<h3 class="note-h">받은 다음엔</h3>${o.steps}` : ''}
+    <div class="acts"><button type="button" class="btn" id="frBack">‹ 고치기</button><span style="flex:1"></span><button type="button" class="btn primary" id="frGo">${ic('download')}다운로드${files.length > 1 ? ` (${files.length}개)` : ''}</button></div>`;
+  form.hidden = true; d.appendChild(box); d.scrollTop = 0;
+  box.querySelector('#frBack').onclick = () => { box.remove(); form.hidden = false; };
+  box.querySelector('#frGo').onclick = () => {
+    files.forEach((fl, k) => setTimeout(() => {
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([fl.bytes], { type: 'application/octet-stream' })), download: fl.name });
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }, k * 400));
+    if (o.done) o.done();
+  };
+}
+
 /* 간이지급명세서(거주자의 사업소득) 홈택스 제출 파일 — 프리랜서 강사마다 이름 · 주민번호 · 지급액 (소득세 3% · 지방소득세는 파일이 다시 계산)
    주민등록번호는 저장하지 않아요(서버 · 이 기기 모두) — 파일을 받을 때 그 자리에서만 넣어요. 세무서 코드 · 담당자는 사업장 정보와 함께 이 기기에 기억. */
 /* 일용근로소득 지급명세서 홈택스 제출 파일 — 일용직 강사마다 주민번호 · 근무일수 · 마지막 근무일 (근무 달 = 지급 달)
@@ -12227,12 +12268,13 @@ function dailyFileDialog(m) {
     <p class="muted small tx-file-note">${ic('shield')}<span>주민등록번호는 어디에도 저장하지 않아요. 파일을 받을 때만 쓰고 창을 닫으면 사라져요. "마지막 날"은 그 달 마지막으로 일한 날짜(예: 28)예요.</span></p>
     <ol class="tx-steps small"><li>파일을 받아요 (이름: I + 사업자번호, 예: I1234567.890)</li><li>홈택스 → 지급명세서 · 자료제출 → 일용근로소득 지급명세서 → <b>변환제출</b>에서 파일을 골라요 (메뉴 이름은 조금 다를 수 있어요)</li><li>검증이 끝나면 <b>제출</b>을 눌러요</li></ol>
     <p class="msg" id="dlgMsg" hidden></p>
-    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary" ${dl.length ? '' : 'disabled'}>${ic('download')}제출 파일 받기</button></div>
+    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary" ${dl.length ? '' : 'disabled'}>미리 보기 ›</button></div>
   </form>`;
   if (!d.open) d.showModal();
   const wipe = () => d.querySelectorAll('[name=rrn], [name=ceoRrn]').forEach(i => { i.value = ''; });
   const fail = t => { const e = $('#dlgMsg'); e.innerHTML = t; e.hidden = false; e.scrollIntoView({ block: 'nearest' }); };
   $('#dlgCancel').onclick = () => { wipe(); d.close(); };
+  d.addEventListener('close', wipe, { once: true });
   d.querySelectorAll('[name=rrn], [name=ceoRrn]').forEach(i => i.oninput = () => { const v = i.value.replace(/\D/g, '').slice(0, 13); i.value = v.length > 6 ? `${v.slice(0, 6)}-${v.slice(6)}` : v; });
   $('#dfForm').onsubmit = async e => {
     e.preventDefault();
@@ -12244,9 +12286,9 @@ function dailyFileDialog(m) {
     if (r.errs) return fail(r.errs.map(esc).join('<br>'));
     if (r.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${r.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요?`)) return;
     try { localStorage.setItem(whtKey(), JSON.stringify({ ...whtInfo(), ...v })); } catch (er) { /* 이번만 */ }
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })), download: r.name });
-    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    wipe(); d.close(); toast(`${r.name} 파일을 받았어요 · ${r.people.length}명 ${won(r.total)} · 홈택스 일용근로소득 지급명세서 "변환제출"에 올려 주세요`);
+    fileReview(d, $('#dfForm'), [{ name: r.name, bytes: r.bytes, what: `${+m.slice(5)}월 지급분 일용근로소득 지급명세서 · ${r.people.length}명 ${won(r.total)}` }], {
+      rec: { A: '제출자', B: '원천징수의무자', C: '소득자' }, steps: $('#dfForm ol.tx-steps') ? $('#dfForm ol.tx-steps').outerHTML : '', rrns: frRrns(d),
+      done: () => { wipe(); d.close(); toast(`${r.name} 파일을 받았어요 · ${r.people.length}명 ${won(r.total)} · 홈택스 일용근로소득 지급명세서 "변환제출"에 올려 주세요`); } });
   };
 }
 function simpleFileDialog(m) {
@@ -12272,7 +12314,7 @@ function simpleFileDialog(m) {
     <p class="muted small tx-file-note">${ic('shield')}<span>주민등록번호는 어디에도 저장하지 않아요. 파일을 받을 때만 쓰고 창을 닫으면 사라져요.</span></p>
     <ol class="tx-steps small"><li>파일을 받아요 (이름: SF + 사업자번호, 예: SF1234567.890)</li><li>홈택스 → 지급명세서 · 자료제출 → 간이지급명세서(거주자의 사업소득) → <b>변환제출</b>에서 파일을 골라요 (메뉴 이름은 조금 다를 수 있어요)</li><li>검증이 끝나면 <b>제출</b>을 눌러요</li></ol>
     <p class="msg" id="dlgMsg" hidden></p>
-    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary" ${fl.length ? '' : 'disabled'}>${ic('download')}제출 파일 받기</button></div>
+    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary" ${fl.length ? '' : 'disabled'}>미리 보기 ›</button></div>
   </form>`;
   if (!d.open) d.showModal();
   const fail = t => { const e = $('#dlgMsg'); e.innerHTML = t; e.hidden = false; e.scrollIntoView({ block: 'nearest' }); };
@@ -12287,11 +12329,12 @@ function simpleFileDialog(m) {
     if (r.errs) return fail(r.errs.map(esc).join('<br>'));
     if (r.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${r.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요?`)) return;
     try { localStorage.setItem(whtKey(), JSON.stringify({ ...whtInfo(), ...v })); } catch (er) { /* 이번만 */ }
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })), download: r.name });
-    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    d.querySelectorAll('[name=rrn]').forEach(i => { i.value = ''; });
-    d.close(); toast(`${r.name} 파일을 받았어요 · ${r.people.length}명 ${won(r.total)} · 홈택스 간이지급명세서 "변환제출"에 올려 주세요`);
+    const sfWipe = () => d.querySelectorAll('[name=rrn]').forEach(i => { i.value = ''; });
+    fileReview(d, $('#sfForm'), [{ name: r.name, bytes: r.bytes, what: `${+m.slice(5)}월 지급분 간이지급명세서 (사업소득) · ${r.people.length}명 ${won(r.total)}` }], {
+      rec: { A: '제출자', B: '원천징수의무자', C: '소득자' }, steps: $('#sfForm ol.tx-steps') ? $('#sfForm ol.tx-steps').outerHTML : '', rrns: frRrns(d),
+      done: () => { sfWipe(); d.close(); toast(`${r.name} 파일을 받았어요 · ${r.people.length}명 ${won(r.total)} · 홈택스 간이지급명세서 "변환제출"에 올려 주세요`); } });
   };
+  d.addEventListener('close', () => d.querySelectorAll('[name=rrn]').forEach(i => { i.value = ''; }), { once: true });
 }
 function taxYearNav(label) {
   const y = +TODAY.slice(0, 4);
@@ -12581,7 +12624,7 @@ function taxYe(s) {
       <li>홈택스 → 지급명세서 · 자료제출 → 근로소득 지급명세서 → <b>변환제출</b>에 올려 검증 뒤 제출해요. 의료비 파일도 같은 곳에서 따로 내요 (메뉴 이름은 조금 다를 수 있어요)</li>
       <li>더 걷거나 돌려줄 세금은 <b>2월 급여</b>에 반영하고, 3월 10일 원천세 신고서의 <b>A04 (연말정산)</b> 칸에 적어요.</li></ol>
     <div class="row-btns" style="margin-top:12px">${list.length ? `<button class="btn sm primary" data-act="yeFile">${ic('download')}제출 파일 받기</button>` : ''}<a class="btn sm" href="${HOMETAX}" target="_blank" rel="noopener">홈택스 열기 ${ic('ext')}</a>${taxDoneBtn(`yearend:${y}`, done)}</div>
-    <p class="muted small tx-file-note">${ic('shield')}<span>주민등록번호는 서버 · 이 기기 어디에도 저장하지 않아요. 계산은 생년월일로 해요. 국세청 「${YE().YEAR}년 귀속 근로소득(의료비 포함) 전산매체 제출요령」 형식이에요.</span></p></section>`;
+    <p class="muted small tx-file-note">${ic('shield')}<span>주민등록번호는 서버 · 이 기기 어디에도 저장하지 않아요. 계산은 생년월일로 해요. 국세청 「${YE().YEAR}년 귀속 근로소득(의료비 포함) 전산매체 제출요령」 형식이에요. 받기 전에 파일을 미리 보여 드리고, 받은 파일이 <b>?</b> 아이콘으로 보여도 정상이에요.</span></p></section>`;
 }
 
 /* 공제 입력 창 — 칸마다 data-p(경로)로 계산 입력 w를 바로 고치고, 위쪽 막대에 세금을 바로 다시 계산해요 */
@@ -12881,7 +12924,7 @@ function yeFileDialog() {
     <p class="muted small tx-file-note">${ic('shield')}<span>주민등록번호는 어디에도 저장하지 않아요. 파일을 받을 때만 쓰고 창을 닫으면 사라져요. 가족 생년월일과 주민번호 앞자리가 다르면 알려 드려요.</span></p>
     <ol class="tx-steps small"><li>파일을 받아요: 근로소득 <b>C</b>+사업자번호(예: C1234567.890), 의료비가 있으면 <b>CA</b>+사업자번호도 함께</li><li>홈택스 → 지급명세서 · 자료제출 → 근로소득 지급명세서 → <b>변환제출</b>에서 파일을 골라요. 의료비 지급명세서도 같은 곳에서 따로 올려요 (메뉴 이름은 조금 다를 수 있어요)</li><li>검증이 끝나면 <b>제출</b>을 눌러요</li></ol>
     <p class="msg" id="dlgMsg" hidden></p>
-    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary">${ic('download')}제출 파일 받기</button></div>
+    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary">미리 보기 ›</button></div>
   </form>`;
   if (!d.open) d.showModal();
   const ins = () => d.querySelectorAll('[data-rrn], [name=ceoRrn]');
@@ -12905,12 +12948,10 @@ function yeFileDialog() {
     if (out.errs) return fail(out.errs.map(esc).join('<br>'));
     if (out.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${out.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요?`)) return;
     try { localStorage.setItem(whtKey(), JSON.stringify({ ...whtInfo(), ...v })); } catch (er) { /* 이번만 */ }
-    out.files.forEach((fl, k) => setTimeout(() => {
-      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([fl.bytes], { type: 'application/octet-stream' })), download: fl.name });
-      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    }, k * 400));
-    wipe(); d.close();
-    toast(`${out.files.map(fl => `${fl.name} (${fl.what})`).join(' · ')} 파일을 받았어요 · ${out.people}명 · 홈택스 "변환제출"에 올려 주세요${REAL ? '' : ' (예시 숫자예요)'}`);
+    fileReview(d, $('#yfForm'), out.files.map(fl => ({ ...fl, what: `${y}년 귀속 ${fl.what} · ${out.people}명`, rec: fl.name.startsWith('CA') ? { A: '의료비 지급 명세' } : null })), {
+      rec: { A: '제출자', B: '원천징수의무자', C: '근로자 (주현)', D: '종(전) 근무처', E: '부양가족', F: '연금 · 저축', G: '월세 · 차입금', H: '기부금 조정', I: '기부 명세', K: '출산지원금' },
+      steps: $('#yfForm ol.tx-steps') ? $('#yfForm ol.tx-steps').outerHTML : '', rrns: frRrns(d),
+      done: () => { wipe(); d.close(); toast(`${out.files.map(fl => `${fl.name} (${fl.what})`).join(' · ')} 파일을 받았어요 · ${out.people}명 · 홈택스 "변환제출"에 올려 주세요${REAL ? '' : ' (예시 숫자예요)'}`); } });
   };
 }
 function bindTax() {
