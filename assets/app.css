@@ -1649,6 +1649,11 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .tx-file-note { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0 0; }
 .tx-file-note .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .wht-sum { margin: 4px 0 10px; }
+.sf-list { display: grid; gap: 8px; }
+.sf-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto auto; gap: 8px; align-items: center; background: var(--sunk); border-radius: 12px; padding: 10px 12px; }
+.sf-who { display: grid; min-width: 0; }
+.sf-row input, .sf-row select { min-width: 0; }
+@media (max-width: 640px) { .sf-row { grid-template-columns: minmax(0, 1fr) auto; } .sf-who, .sf-row [name=rrn] { grid-column: 1 / -1; } }
 @media (max-width: 640px) {
   .tx-r { grid-template-columns: minmax(0, 1fr) auto; }
   .tx-r > span:first-child { grid-column: 1 / -1; }
