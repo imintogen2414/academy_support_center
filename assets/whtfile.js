@@ -144,5 +144,51 @@
     let q = 0; for (const l of L) { bytes.set(l, q); q += l.length; bytes[q++] = 13; bytes[q++] = 10; }
     return { name: `SF${bizno.slice(0, 7)}.${bizno.slice(7)}`, bytes, people: list, total, bad };
   }
-  root.WHT_FILE = { build, buildSimple, encode, SUB, SIMPLE_JOBS };
+  /* 일용근로소득 지급명세서 — 국세청 「일용근로소득 지급명세서 전산매체 제출요령(2023.7.1)」 · 오류검증 기준
+     A 제출자 · B 지급자 집계 · C 소득자, 모두 240바이트 + CR/LF, 자료구분 28, 파일 이름 I + 사업자번호 앞 7자리 + . + 뒤 3자리.
+     people: [{ name, rrn, foreign, phone, days 근무일수, last 최종 근무일, gross 과세소득, tax 소득세, local 지방소득세 }] — 근무월 = 지급월.
+     info: 간이지급명세서와 같고 + ceo 대표자, ceoRrn 대표자 주민번호(선택 · 저장 안 함), email */
+  function buildDaily(info, people, opt) {
+    const bad = [], errs = [];
+    const bizno = String(info.bizno || '').replace(/\D/g, ''), hid = String(info.hometaxId || '').trim(), office = String(info.office || '').replace(/\D/g, '');
+    if (bizno.length !== 10) errs.push('사업자등록번호 10자리를 넣어 주세요.');
+    if (!hid) errs.push('홈택스 아이디를 넣어 주세요.');
+    else if (!/^[\x21-\x7e]{1,20}$/.test(hid)) errs.push('홈택스 아이디는 영문 · 숫자 20자까지예요.');
+    if (office.length !== 3) errs.push('관할 세무서 코드 3자리를 넣어 주세요.');
+    for (const [k, t] of [['name', '상호(학원 이름)를'], ['ceo', '대표자 이름을'], ['dept', '담당 부서를'], ['staff', '담당자 이름을'], ['tel', '담당자 전화를']]) if (!String(info[k] || '').trim()) errs.push(`${t} 넣어 주세요.`);
+    const ceoRrn = String(info.ceoRrn || '').replace(/\D/g, '');
+    if (ceoRrn && ceoRrn.length !== 13) errs.push('대표자 주민등록번호는 13자리예요 (모르면 비워 두세요).');
+    const month = String(opt.month).replace(/\D/g, '').slice(0, 6), yy = month.slice(0, 4), mm = +month.slice(4, 6), today = String(opt.today).replace(/\D/g, '').slice(0, 8);
+    const endDay = new Date(+yy, mm, 0).getDate(), q = Math.ceil(mm / 3);
+    const list = (people || []).map(p => {
+      let tax = Math.max(0, Math.round(+p.tax || 0)), local = Math.max(0, Math.round(+p.local || 0));
+      if (tax < 1000) { tax = 0; local = 0; } // 소득세가 1,000원 미만이면 0 (소액부징수)
+      return { name: String(p.name || '').replace(/\s+/g, ''), rrn: String(p.rrn || '').replace(/\D/g, ''), foreign: !!p.foreign, phone: String(p.phone || '').trim(), days: Math.round(+p.days || 0), last: Math.round(+p.last || 0), gross: Math.round(+p.gross || 0), tax, local };
+    });
+    if (!list.length) errs.push('이 달에 일용직으로 준 돈이 없어요.');
+    for (const p of list) {
+      const who = p.name || '강사';
+      if (!p.name) errs.push('이름이 빈 강사가 있어요.');
+      if (p.rrn.length !== 13) errs.push(`${who}: 주민등록번호 13자리를 넣어 주세요.`);
+      if (p.gross <= 0) errs.push(`${who}: 지급액이 없어요.`);
+      if (p.days < 1 || p.days > endDay) errs.push(`${who}: 근무일수는 1 ~ ${endDay}일이에요.`);
+      if (p.last < 1 || p.last > endDay) errs.push(`${who}: 마지막 근무일(1 ~ ${endDay}일)을 넣어 주세요.`);
+      else if (p.last < p.days) errs.push(`${who}: 마지막 근무일은 근무일수보다 작을 수 없어요.`);
+      if (p.days <= 1 && p.gross >= 1000000) errs.push(`${who}: 하루 근무에 100만 원 이상이면 국세청이 오류로 봐요. 근무일수를 확인해 주세요.`);
+      if (p.tax > Math.max(0, (p.gross - 100000) * 0.027)) errs.push(`${who}: 소득세가 국세청 기준보다 커요. 원천세 계산에서 근무일수 · 지급액을 확인해 주세요.`);
+    }
+    if (errs.length) return { errs };
+    const sum = k => list.reduce((a, p) => a + p[k], 0), uniq = new Set(list.map(p => p.rrn)).size;
+    const L = [];
+    L.push(rec([chr('A', 1), num(28, 2), chr(office, 3), chr(today, 8), num(info.who === '2' ? 2 : 3, 1), chr('', 6), chr(hid, 20), chr('9000', 4), chr(bizno, 10),
+      chr(info.name, 40, bad), chr(info.dept, 30, bad), chr(info.staff, 30, bad), chr(info.tel, 15, bad), num(1, 5), num(q, 1), num(mm, 2), chr('', 62)], 240));
+    L.push(rec([chr('B', 1), num(28, 2), chr(office, 3), num(1, 6), chr(bizno, 10), chr(info.name, 40, bad), chr(info.ceo, 30, bad), chr(ceoRrn, 13), chr(info.bizTel || info.tel, 15, bad), chr(info.email || '', 40, bad),
+      chr(yy, 4), chr(String(q), 1), num(uniq, 6), num(list.length, 6), num(sum('gross'), 15), num(0, 15), num(sum('tax'), 15), num(sum('local'), 15), num(mm, 2), chr('', 1)], 240));
+    list.forEach((p, i) => L.push(rec([chr('C', 1), num(28, 2), chr(office, 3), num(i + 1, 6), chr(bizno, 10), chr(p.rrn, 13), chr(p.name, 30, bad), num(p.foreign ? 9 : 1, 1), chr(p.phone, 15, bad),
+      num(mm, 2), num(mm, 2), num(p.days, 2), num(p.gross, 13), num(0, 13), num(p.tax, 13), num(p.local, 13), num(p.last, 2), chr('', 99)], 240)));
+    const bytes = new Uint8Array(L.length * 242);
+    let o = 0; for (const l of L) { bytes.set(l, o); o += l.length; bytes[o++] = 13; bytes[o++] = 10; }
+    return { name: `I${bizno.slice(0, 7)}.${bizno.slice(7)}`, bytes, people: list, total: sum('gross'), tax: sum('tax'), bad };
+  }
+  root.WHT_FILE = { build, buildSimple, buildDaily, encode, SUB, SIMPLE_JOBS };
 })(typeof window !== 'undefined' ? window : globalThis);
