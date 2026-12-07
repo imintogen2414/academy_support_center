@@ -11508,7 +11508,7 @@ const proHint = () => `<a class="hint" href="#${recBase()}" data-act="openProApp
 const UNDO = { list: null, loading: false, more: true, tbl: 'all' };
 const UNDO_TBL = {
   students: ['원생', 'users'], attendance: ['출결', 'attend'], invoices: ['수납 · 청구', 'card'], expenses: ['나간 돈', 'chart'], incomes: ['들어온 돈', 'chart'],
-  paperwork: ['서류', 'doc'], payroll: ['원천세 계산', 'calc'], timetable: ['시간표', 'cal'], academy_events: ['일정', 'cal'], notices: ['공지', 'notice'],
+  paperwork: ['서류', 'doc'], payroll: ['원천세 계산', 'calc'], yearend_inputs: ['연말정산', 'calc'], timetable: ['시간표', 'cal'], academy_events: ['일정', 'cal'], notices: ['공지', 'notice'],
   library_items: ['자료실', 'doc'], library_folders: ['자료실 폴더', 'doc'], tuition_plans: ['정해 둔 수강료', 'card'], discount_presets: ['할인', 'card'],
   fixed_costs: ['매달 나가는 돈', 'chart'], supplies: ['비품 · 교재', 'doc'], leads: ['상담 · 등록', 'leads'], lead_notes: ['상담 일지', 'leads'], student_notes: ['원생 기록', 'doc'], student_checks: ['체크리스트', 'check'],
   approvals: ['결재 승인', 'check'],
@@ -11631,7 +11631,7 @@ async function undoDo(batch, from) {
 // 화면마다 되돌리기: 그 화면이 쓰는 표 (주소 앞부분 → 표)
 const PAGE_UNDO = [
   ['admin/attend', ['attendance']], ['admin/billing', ['invoices', 'tuition_plans', 'discount_presets']],
-  ['admin/finance', ['expenses', 'incomes', 'fixed_costs', 'fin_accounts', 'invoices']], ['admin/paper', ['paperwork']], ['admin/tax', ['paperwork', 'payroll']],
+  ['admin/finance', ['expenses', 'incomes', 'fixed_costs', 'fin_accounts', 'invoices']], ['admin/paper', ['paperwork']], ['admin/tax', ['paperwork', 'payroll', 'yearend_inputs']],
   ['admin/payroll', ['payroll', 'payee_accounts', 'expenses']], ['admin/supplies', ['supplies', 'expenses']], ['admin/approvals', ['approvals', 'expenses']], ['admin/buy', ['approvals', 'expenses', 'supplies']], ['approvals', ['approvals']],
   ['members/students', ['students', 'student_notes', 'student_checks', 'invoices', 'tuition_plans', 'discount_presets']], ['members/leads', ['leads', 'lead_notes', 'students', 'invoices']],
   ['members/todos', ['student_todos']], ['members/reports', ['growth_reports']], ['members/records', ['app_records']], ['members/notices', ['notices']],
@@ -12008,7 +12008,7 @@ function renameAcademyDialog() {
    "신고했어요" 표시는 서류(paperwork.auto_key)에 남겨요: wht:달 원천세 · simple:달 간이지급명세서(사업소득) · daily:달 일용근로 지급명세서
    · biz:해 사업장현황신고 · income:해 종합소득세 · mid:해 중간예납 · yearend:해 근로 연말정산. 예시 계정은 sessionStorage asc-demo-tax. */
 let TAX_TAB = 'cal', TAX_M = null, TAX_Y = null;
-const TAX_TABS = [['cal', '세금 달력'], ['wht', '원천세 · 지급명세서'], ['biz', '사업장현황신고'], ['income', '종합소득세 미리 보기']];
+const TAX_TABS = [['cal', '세금 달력'], ['wht', '원천세 · 지급명세서'], ['biz', '사업장현황신고'], ['income', '종합소득세 미리 보기'], ['yearend', '근로 연말정산']];
 const HOMETAX = 'https://www.hometax.go.kr', WETAX = 'https://www.wetax.go.kr';
 // 종합소득세 세율: [과세표준 이하, 세율, 누진공제]
 const INCOME_BRACKETS = [[14e6, .06, 0], [50e6, .15, 1.26e6], [88e6, .24, 5.76e6], [150e6, .35, 15.44e6], [300e6, .38, 19.94e6], [500e6, .40, 25.94e6], [1e9, .42, 35.94e6], [Infinity, .45, 65.94e6]];
@@ -12023,7 +12023,7 @@ const TAX_ITEM = {
   biz: y => [`${y}년 사업장현황신고`, `${+y + 1}-02-10`, '홈택스', 'biz', '학원은 부가세가 없는 면세사업자라 1년 수입 · 경비를 이것으로 신고해요'],
   income: y => [`${y}년 종합소득세 · 지방소득세 신고`, `${+y + 1}-05-31`, '홈택스 · 위택스', 'income', '1년 이익에 대한 세금이에요 (성실신고 대상이면 6월 30일)'],
   mid: y => [`${y}년 종합소득세 중간예납`, `${y}-11-30`, '홈택스', 'income', '지난해 종합소득세가 있으면 그 절반 고지서가 와요 (50만 원 미만이면 없어요)'],
-  yearend: y => [`${y}년 근로소득 연말정산 · 지급명세서`, `${+y + 1}-03-10`, '홈택스', 'wht', '근로계약 강사의 1년 세금을 정산해 3월 급여에 반영해요']
+  yearend: y => [`${y}년 근로소득 연말정산 · 지급명세서`, `${+y + 1}-03-10`, '홈택스', 'yearend', '근로계약 강사의 1년 세금을 정산해 2월 급여에 반영하고 지급명세서를 내요']
 };
 const taxInfo = key => { const [k, a] = key.split(':'), [title, due, org, tab, desc] = TAX_ITEM[k](a); return { key, title, due: workDay(due), org, tab, desc, arg: a }; };
 const demoTaxMap = () => { try { return JSON.parse(sessionStorage.getItem('asc-demo-tax') || '{}'); } catch (e) { return {}; } };
@@ -12097,7 +12097,7 @@ function taxPage() {
     <div class="stat"><span>장부 방식 (${y - 1}년 수입 기준)</span><b><span class="chip ${book[0]}">${book[1]}</span></b><small class="muted">${y - 1}년 수입 ${won(last.revenue)}</small></div>
   </div>
   <div class="tabs fin-tabs">${TAX_TABS.map(([k, l]) => `<button class="${TAX_TAB === k ? 'on' : ''}" data-tax-tab="${k}">${l}</button>`).join('')}</div>
-  ${TAX_TAB === 'wht' ? taxWht(s) : TAX_TAB === 'biz' ? taxBiz(s) : TAX_TAB === 'income' ? taxIncome(s) : taxCal(list)}
+  ${TAX_TAB === 'wht' ? taxWht(s) : TAX_TAB === 'biz' ? taxBiz(s) : TAX_TAB === 'income' ? taxIncome(s) : TAX_TAB === 'yearend' ? taxYe(s) : taxCal(list)}
   <p class="muted small tx-note">${ic('help')}<span>장부에 넣은 숫자로 계산한 <b>참고용</b>이에요. 빠진 수입 · 지출이 있으면 실제 세액과 달라요. 신고 · 납부 기한이 주말이면 다음 평일이고, 공휴일이면 그다음 날이에요. 복잡한 경우(성실신고 · 세무 조정)는 세무사와 상의해 주세요.</span></p>`;
 }
 function taxCal(list) {
@@ -12487,9 +12487,435 @@ async function taxMark(key, on) {
   if (error) { toast(dbErr(error)); return; }
   await loadPaperwork(); render(); toast(on ? `${t.title} — 신고 완료로 표시했어요 · 서류·행정에도 남아요` : '되돌렸어요');
 }
+/* ---------- 근로 연말정산 (세금 · 신고 → 근로 연말정산 탭, 계산 · 제출 파일은 assets/yearend.js)
+   근로계약 강사(원천세 계산 "근로소득")마다 귀속 연도 공제를 yearend_inputs.data = { x: 계산 입력, manual: 급여를 직접 넣음 }에 저장해요.
+   급여 · 이미 뗀 세금 · 4대보험 본인 부담은 원천세 계산(payroll kind wage)에서 저절로 채우고, manual이면 직접 넣은 값을 써요.
+   주민등록번호는 어디에도 저장하지 않아요 — 홈택스 제출 파일을 받는 창에서만 넣고, 받거나 닫으면 지워요.
+   원장 · "원천세" 권한 강사만(DB private.can_do(학원, 'payroll')). 예시 계정은 sessionStorage asc-demo-ye. */
+let YE_Y = null, YE_LOADING = false;
+const YE = () => window.YEAREND;
+const yeDemo = () => { try { return JSON.parse(sessionStorage.getItem('asc-demo-ye') || '{}') || {}; } catch (e) { return {}; } };
+const yeRows = y => (REAL ? REAL.yearend_inputs || [] : Object.values(yeDemo())).filter(r => +r.year === y);
+const yeCan = () => !REAL || ROLE === 'owner' || can('payroll');
+// 원천세 계산(근로소득)으로 1년 급여 · 이미 뗀 세금 · 4대보험을 이름마다 모아요
+function yeAuto(y) {
+  const out = {};
+  const add = p => {
+    const a = out[p.person_name] || (out[p.person_name] = { n: 0, from: p.month, to: p.month, pay: 0, nontax: 0, it: 0, lt: 0, np: 0, hi: 0, ei: 0 }), ins = p.ins || {};
+    a.n++; if (p.month < a.from) a.from = p.month; if (p.month > a.to) a.to = p.month;
+    a.pay += Math.max(0, (+p.gross || 0) - (+p.nontax || 0)); a.nontax += +p.nontax || 0; a.it += +p.income_tax || 0; a.lt += +p.local_tax || 0;
+    a.np += +ins.np || 0; a.hi += (+ins.hi || 0) + (+ins.ltc || 0); a.ei += +ins.ei || 0;
+  };
+  if (!REAL) { // 예시: 근로계약 강사 한 명(월 300만 원 · 식대 20만 원)
+    const last = y < +TODAY.slice(0, 4) ? 12 : y === +TODAY.slice(0, 4) ? +TODAY.slice(5, 7) : 0;
+    for (let m = 1; m <= last; m++) {
+      const c = calcTax('wage', 3000000, null, null, { nontax: 200000, family: 1, kids: 0, pct: 100, ins: { np: true, hi: true, ei: true } });
+      add({ person_name: '이수진', month: `${y}-${String(m).padStart(2, '0')}`, gross: 3000000, nontax: 200000, income_tax: c.income_tax, local_tax: c.local_tax, ins: c.ins ? c.ins.me : {} });
+    }
+    return out;
+  }
+  (REAL.payroll || []).filter(p => p.kind === 'wage' && String(p.month || '').startsWith(`${y}-`)).forEach(add);
+  return out;
+}
+// 저장한 공제 + 원천세 계산 숫자 → 계산 입력
+function yeInput(name, y, row, auto) {
+  const d = (row && row.data) || {}, x = JSON.parse(JSON.stringify(d.x || {})), a = auto[name];
+  x.year = y;
+  x.emp = { start: `${y}-01-01`, end: `${y}-12-31`, head: '1', settle: '1', ...(x.emp || {}), name };
+  x.fam = x.fam && x.fam.length ? x.fam : [{ rel: '0', name, basic: true }];
+  x.fam[0] = { ...x.fam[0], rel: '0', name, basic: true, nts: x.fam[0].nts || {}, etc: x.fam[0].etc || {} };
+  x.ins = x.ins || {};
+  const manual = !a || !!d.manual;
+  if (!manual) {
+    x.emp.pay = a.pay; x.emp.nontax = { ...(x.emp.nontax || {}), P01: a.nontax }; x.emp.paid = { ...(x.emp.paid || {}), it: a.it, lt: a.lt };
+    x.ins.np = a.np; x.fam[0].etc = { ...x.fam[0].etc, hi: a.hi, ei: a.ei };
+    if (!(d.x && d.x.emp && d.x.emp.start)) x.emp.start = `${a.from}-01`;
+  }
+  return { x, manual, auto: a };
+}
+function yeCalc(x) {
+  try { return YE().calc(JSON.parse(JSON.stringify(x))); } catch (e) { return { C: {}, D: [], fam: [], due: { it: 0, lt: 0, ag: 0, total: 0 }, err: [`계산하지 못했어요 (${e.message})`], warn: [], rents: [], loans: [], saves: [], gifts: [] }; }
+}
+function yeList(y) {
+  const auto = yeAuto(y), rows = yeRows(y), names = [...new Set([...Object.keys(auto), ...rows.map(r => r.person_name)])].sort((a, b) => a.localeCompare(b, 'ko'));
+  return names.map(name => { const row = rows.find(r => r.person_name === name), p = yeInput(name, y, row, auto); return { name, row, ...p, r: yeCalc(p.x) }; });
+}
+const yeDueChip = d => d.total < 0 ? `<span class="chip good">돌려받아요 ${won(-d.total)}</span>` : d.total > 0 ? `<span class="chip warn">더 내요 ${won(d.total)}</span>` : '<span class="chip">더 내거나 받을 돈 없음</span>';
+const yeTax = C => (C['C152ⓐ'] || 0) + (C['C152ⓑ'] || 0);
+const yePaid = (C, D) => (C['C154ⓐ'] || 0) + (C['C154ⓑ'] || 0) + sum(D || [], d => (d['D64ⓐ'] || 0) + (d['D64ⓑ'] || 0));
+
+function taxYe(s) {
+  const y = YE_Y || (YE_Y = +TODAY.slice(0, 4) - (+TODAY.slice(5, 7) <= 6 ? 1 : 0));
+  const nav = `<div class="sec-row"><div class="pager"><button class="btn sm" data-ye-y="-1" aria-label="이전 해">‹</button><b>${y}년 귀속</b><button class="btn sm" data-ye-y="1" aria-label="다음 해">›</button></div></div>`;
+  if (!yeCan()) return nav + `<section class="card empty"><span class="tile-ic">${ic('shield')}</span><h2>원천세 권한이 있어야 볼 수 있어요</h2><p class="muted">강사 급여 · 가족 공제가 들어 있어서 원장님과 "원천세" 권한을 받은 선생님만 봐요.</p></section>`;
+  if (!YE()) return nav + '<section class="card"><p class="muted">연말정산 계산기를 불러오지 못했어요. 새로 고쳐 주세요.</p></section>';
+  if (REAL && !REAL.yearend_inputs) {
+    if (!YE_LOADING) { YE_LOADING = true; loadRows('yearend_inputs', 'year').finally(() => { YE_LOADING = false; render(); }); }
+    return nav + '<section class="card"><p class="muted">불러오는 중이에요…</p></section>';
+  }
+  const list = yeList(y), due = taxInfo(`yearend:${y}`).due, done = s.done(`yearend:${y}`, due);
+  const refund = sum(list, p => Math.max(0, -p.r.due.total)), more = sum(list, p => Math.max(0, p.r.due.total)), errs = list.filter(p => p.r.err.length).length;
+  const st = p => p.r.err.length ? `<span class="chip crit">확인할 것 ${p.r.err.length}</span>` : p.row ? '<span class="chip good">공제 넣음</span>' : '<span class="chip">공제 전</span>';
+  const who = p => p.row ? ` · ${esc(p.row.updated_by_name || '')} ${md(String(p.row.updated_at || '').slice(0, 10))} 저장` : '';
+  return nav + `
+  ${y !== YE().YEAR ? `<p class="tx-hint">${ic('help')}<span>계산 규칙 · 파일 형식은 <b>${YE().YEAR}년 귀속</b> 국세청 제출요령 기준이에요. ${y}년 귀속은 숫자가 조금 다를 수 있어요.</span></p>` : ''}
+  <div class="stats">
+    <div class="stat"><span>근로계약 강사</span><b class="num">${list.length}명</b><small class="muted">${errs ? `<span class="chip crit">확인할 강사 ${errs}명</span>` : '원천세 계산 "근로소득" 기준'}</small></div>
+    <div class="stat"><span>돌려줄 세금 (환급)</span><b class="num">${won(refund)}</b><small class="muted">소득세 + 지방소득세</small></div>
+    <div class="stat"><span>더 걷을 세금</span><b class="num">${won(more)}</b><small class="muted">신고 · 제출 ${md(due)}까지 ${done ? '<span class="chip good">신고 완료</span>' : ddChip(due)}</small></div>
+  </div>
+  <section class="card"><div class="card-head"><h2>① 강사마다 공제 넣기</h2><span class="sub">급여 · 이미 뗀 세금 · 4대보험은 원천세 계산에서 저절로</span></div>
+    ${list.length ? `<div class="list">${list.map(p => `
+      <div class="li ye-li">
+        <span class="av">${esc(p.name.slice(0, 1))}</span>
+        <div><div class="t">${esc(p.name)} ${st(p)}</div>
+          <div class="d">총급여 ${won(p.r.C.C76 || 0)} · 결정세액 ${won(yeTax(p.r.C))} · 이미 뗀 세금 ${won(yePaid(p.r.C, p.r.D))}</div>
+          <div class="d">${yeDueChip(p.r.due)} <span class="muted small">${p.manual ? '급여 직접 넣음' : `원천세 계산 ${p.auto.n}달`}${p.r.std ? ' · 표준세액공제가 더 유리' : ''}${who(p)}</span></div></div>
+        <div class="r btns"><button class="btn sm primary" data-ye-edit="${esc(p.name)}">${ic('pen')}공제 넣기</button><button class="btn sm" data-ye-slip="${esc(p.name)}">영수증</button></div>
+      </div>`).join('')}</div>`
+    : `<p class="muted">${y}년에 "근로소득"으로 지급한 강사가 없어요. <a href="#admin/payroll">원천세 계산</a>에서 구분을 "근로소득"으로 넣으면 여기 저절로 나와요.</p>`}
+    <div class="row-btns" style="margin-top:12px"><button class="btn sm" data-act="yeAdd">${ic('plus')}강사 직접 더하기</button></div></section>
+  <section class="card"><div class="card-head"><h2>② 홈택스 제출 파일</h2><span class="sub">근로소득 지급명세서 + 의료비 지급명세서 · ${y + 1}년 ${md(due)}까지</span></div>
+    <ol class="tx-steps small"><li>강사마다 <b>공제 넣기</b>로 홈택스 "연말정산 간소화" 자료와 영수증 숫자를 넣어요. 넣는 동안 세금이 바로 계산돼요.</li>
+      <li><b>제출 파일 받기</b>에서 대표자 · 강사 · 가족 주민등록번호를 넣고 받아요(저장하지 않아요). 파일은 근로소득 <b>C+사업자번호</b>, 의료비가 있으면 <b>CA+사업자번호</b> 두 개예요.</li>
+      <li>홈택스 → 지급명세서 · 자료제출 → 근로소득 지급명세서 → <b>변환제출</b>에 올려 검증 뒤 제출해요. 의료비 파일도 같은 곳에서 따로 내요 (메뉴 이름은 조금 다를 수 있어요)</li>
+      <li>더 걷거나 돌려줄 세금은 <b>2월 급여</b>에 반영하고, 3월 10일 원천세 신고서의 <b>A04 (연말정산)</b> 칸에 적어요.</li></ol>
+    <div class="row-btns" style="margin-top:12px">${list.length ? `<button class="btn sm primary" data-act="yeFile">${ic('download')}제출 파일 받기</button>` : ''}<a class="btn sm" href="${HOMETAX}" target="_blank" rel="noopener">홈택스 열기 ${ic('ext')}</a>${taxDoneBtn(`yearend:${y}`, done)}</div>
+    <p class="muted small tx-file-note">${ic('shield')}<span>주민등록번호는 서버 · 이 기기 어디에도 저장하지 않아요. 계산은 생년월일로 해요. 국세청 「${YE().YEAR}년 귀속 근로소득(의료비 포함) 전산매체 제출요령」 형식이에요.</span></p></section>`;
+}
+
+/* 공제 입력 창 — 칸마다 data-p(경로)로 계산 입력 w를 바로 고치고, 위쪽 막대에 세금을 바로 다시 계산해요 */
+const yeGet = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
+const yeSet = (o, p, v) => { const ks = p.split('.'); let a = o; ks.slice(0, -1).forEach((k, i) => { if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; }); a[ks[ks.length - 1]] = v; };
+function yeF(w, p, label, t = 'won', o = {}) {
+  const v = yeGet(w, p), dis = o.dis ? 'disabled' : '', sub = o.sub ? `<small class="muted">${o.sub}</small>` : '';
+  if (t === 'chk') return `<label class="chk-line ye-chk"><input type="checkbox" data-p="${p}" data-t="chk" ${v ? 'checked' : ''} ${dis} ${o.re ? 'data-re="1"' : ''}><span>${label}${o.sub ? `<small class="muted" style="display:block;font-weight:400">${o.sub}</small>` : ''}</span></label>`;
+  const inp = t === 'won' ? `<input data-p="${p}" data-t="won" inputmode="numeric" value="${+v ? comma(v) : ''}" placeholder="0" ${dis}>`
+    : t === 'sel' ? `<select data-p="${p}" data-t="sel" ${dis} ${o.re ? 'data-re="1"' : ''}>${o.opts.map(([k, l]) => `<option value="${esc(k)}" ${String(v ?? o.def ?? '') === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+    : `<input data-p="${p}" data-t="${t}" ${t === 'date' ? 'type="date"' : t === 'num' ? 'type="number" inputmode="decimal" step="any" min="0"' : 'autocomplete="off"'} value="${esc(v ?? '')}" ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.max ? `maxlength="${o.max}"` : ''} ${dis}>`;
+  return `<label class="f">${label}${inp}${sub}</label>`;
+}
+const yeDel = p => `<button type="button" class="btn sm ghost ye-x" data-ye-del="${p}" aria-label="빼기">×</button>`;
+const YE_SEL = {
+  rel: () => Object.entries(YE().REL).filter(([k]) => k !== '0'),
+  dis: [['', '아니요'], ['1', '장애인복지법 장애인'], ['2', '국가유공자 등'], ['3', '항시 치료가 필요한 중증환자']],
+  edu: [['', '-'], ...Object.entries({ 1: '본인', 2: '취학 전 아동', 3: '초 · 중 · 고등학생', 4: '대학생' })],
+  head: [['1', '세대주'], ['2', '세대원'], ['3', '세대주의 배우자']],
+  settle: [['1', '계속 근무'], ['2', '중도 퇴사']],
+  proof: [['2', '건강보험공단 의료비부담명세서'], ['3', '진료비 · 약제비 계산서'], ['4', '장기요양급여비용 명세서'], ['5', '그 밖의 의료비 영수증']],
+  medKind: [['gen', '일반 의료비'], ['pre', '미숙아 · 선천성이상아'], ['inf', '난임 시술비']],
+  house: [['1', '단독주택'], ['2', '다가구'], ['3', '다세대주택'], ['4', '연립주택'], ['5', '아파트'], ['6', '오피스텔'], ['7', '고시원'], ['8', '기타']],
+  inv: [['', '-'], ['1', '조합1 (조특법 16조 1항 1 · 5호)'], ['2', '벤처 (3 · 4 · 6호)'], ['3', '조합2 (2호)']],
+  form: [['1', '금전'], ['2', '현물']], round: [['1', '1회차'], ['2', '2회차']],
+  carry: [['10', '특례기부금'], ['40', '일반기부금(종교단체 외)'], ['41', '일반기부금(종교단체)']]
+};
+// 간소화 / 그 밖 영수증 칸: [키, 이름, 'both'|'nts']
+const YE_MONEY = [['hi', '건강 · 장기요양보험료', 'both'], ['ei', '고용보험료', 'both'], ['ins', '보장성 보험료', 'both'], ['insDis', '장애인전용 보장성 보험료', 'both'],
+  ['med', '의료비 (그 밖은 아래 지급처로)', 'nts'], ['medPre', '미숙아 · 선천성이상아 의료비', 'nts'], ['medInf', '난임 시술비', 'nts'], ['medRefund', '실손보험금 받은 것', 'both'],
+  ['edu', '교육비', 'both'], ['eduDis', '장애인 특수교육비', 'both'], ['card', '신용카드', 'both'], ['debit', '체크 · 직불 · 선불카드', 'both'], ['cash', '현금영수증', 'nts'],
+  ['culture', '도서 · 공연 · 박물관 · 미술관 · 체육시설', 'both'], ['market', '전통시장', 'both'], ['transit', '대중교통', 'both']];
+const YE_ADD = y => ({
+  fam: () => ({ rel: '4', name: '', birth: '', basic: true, nts: {}, etc: {}, medPay: [] }), medPay: () => ({ proof: '3', cnt: 1, amt: 0, kind: 'gen' }),
+  prev: () => ({ start: `${y}-01-01`, end: '', nontax: {}, tax: {} }), saves: () => ({ kind: '22', bank: '', paid: 0 }),
+  rents: () => ({ type: '5', from: `${y}-01-01`, to: `${y}-12-31` }), loans: () => ({ type: '5' }),
+  gifts: () => ({ who: '0', kind: '40', form: '1', cnt: 1, amt: 0 }), carry: () => ({ kind: '40', year: y - 1, amt: 0, used: 0 }), births: () => ({ round: '1', date: `${y}-01-01` })
+});
+function yeSec(open, id, title, sub, inner) {
+  return `<details class="ye-sec" data-sec="${id}" ${open.has(id) ? 'open' : ''}><summary><b>${title}</b><span class="muted small">${sub}</span></summary><div class="ye-in">${inner}</div></details>`;
+}
+function yeBody(w, st, open) {
+  const Y = YE(), y = w.year, auto = st.auto, lock = !st.manual, g = (...a) => `<div class="grid2 even">${a.join('')}</div>`;
+  const fam = w.fam || [], famName = (p, k) => k === 0 ? `${p.name || '본인'} (본인)` : `${p.name || '이름 없음'} (${Y.REL[p.rel] || ''})`;
+  // 1. 급여 · 근무
+  const nontaxOther = Object.keys((w.emp || {}).nontax || {}).filter(c => c !== 'P01'), relief = Object.keys((w.emp || {}).relief || {});
+  const codeRow = (kind, code) => { const it = (kind === 'nontax' ? Y.NONTAX : Y.RELIEF).find(z => z[0] === code) || [code, code]; return `<div class="ye-code">${yeF(w, `emp.${kind}.${code}`, `${esc(it[1])} <small class="muted">${code}</small>`)}${yeDel(`emp.${kind}.${code}`)}</div>`; };
+  const pay = `${auto ? yeF({ m: st.manual }, 'm', '급여 · 이미 뗀 세금 · 4대보험을 직접 넣기', 'chk', { sub: st.manual ? '직접 넣은 숫자를 써요. 끄면 원천세 계산 숫자로 돌아가요' : `원천세 계산 ${auto.n}달(${+auto.from.slice(5)}~${+auto.to.slice(5)}월) 숫자를 쓰고 있어요`, re: 1 }).replace('data-p="m"', 'data-ye-manual="1"') : '<p class="muted small">원천세 계산에 이 강사의 근로소득이 없어서 직접 넣어요.</p>'}
+    ${g(yeF(w, 'emp.pay', '1년 급여 (과세)', 'won', { dis: lock }), yeF(w, 'emp.nontax.P01', '식대 (비과세 · 월 20만 원까지)', 'won', { dis: lock }))}
+    ${g(yeF(w, 'emp.paid.it', '이미 뗀 소득세', 'won', { dis: lock }), yeF(w, 'emp.paid.lt', '이미 뗀 지방소득세', 'won', { dis: lock }))}
+    ${g(yeF(w, 'ins.np', '국민연금 (본인 부담)', 'won', { dis: lock }), yeF(w, 'fam.0.etc.hi', '건강 · 장기요양보험 (본인 부담)', 'won', { dis: lock }))}
+    ${g(yeF(w, 'fam.0.etc.ei', '고용보험 (본인 부담)', 'won', { dis: lock }), yeF(w, 'emp.bonus', '상여', 'won'))}
+    ${g(yeF(w, 'emp.start', '근무 시작일', 'date'), yeF(w, 'emp.end', '근무 끝난 날', 'date'))}
+    ${g(yeF(w, 'emp.settle', '정산 구분', 'sel', { opts: YE_SEL.settle }), yeF(w, 'emp.head', '세대', 'sel', { opts: YE_SEL.head }))}
+    <div class="ye-chks">${yeF(w, 'emp.female', '여성', 'chk', { sub: '부녀자 공제 판단에 써요' })}${yeF(w, 'emp.foreign', '외국인', 'chk')}</div>
+    <details class="ye-more"><summary>더 넣기 (인정상여 · 다른 비과세 · 감면 · 다른 연금 · 납부특례)</summary>
+      ${g(yeF(w, 'emp.recog', '인정상여', 'won'), yeF(w, 'emp.stock', '주식매수선택권 행사이익', 'won'))}
+      ${g(yeF(w, 'emp.esop', '우리사주조합 인출금', 'won'), yeF(w, 'emp.execOver', '임원 퇴직소득 한도 초과액', 'won'))}
+      ${g(yeF(w, 'emp.invent', '직무발명보상금', 'won'), yeF(w, 'ins.gov', '공무원연금', 'won'))}
+      ${g(yeF(w, 'ins.mil', '군인연금', 'won'), yeF(w, 'ins.school', '사립학교교직원연금', 'won'))}
+      ${g(yeF(w, 'ins.post', '별정우체국연금', 'won'), yeF(w, 'emp.special.it', '납부특례 소득세', 'won'))}
+      <h4 class="ye-h">다른 비과세 소득</h4>${nontaxOther.map(c => codeRow('nontax', c)).join('')}
+      <div class="ye-addcode"><select data-ye-code="nontax"><option value="">비과세 종류 고르기</option>${Y.NONTAX.filter(z => z[0] !== 'P01' && !nontaxOther.includes(z[0])).map(z => `<option value="${z[0]}">${z[0]} ${esc(z[1])}</option>`).join('')}</select></div>
+      <h4 class="ye-h">감면 소득</h4>${relief.map(c => codeRow('relief', c)).join('')}
+      <div class="ye-addcode"><select data-ye-code="relief"><option value="">감면 종류 고르기</option>${Y.RELIEF.filter(z => !relief.includes(z[0])).map(z => `<option value="${z[0]}">${z[0]} ${esc(z[1])}</option>`).join('')}</select></div>
+      ${relief.length ? g(yeF(w, 'emp.reliefFrom', '감면 시작일', 'date'), yeF(w, 'emp.reliefTo', '감면 끝나는 날', 'date')) : ''}
+    </details>`;
+  // 2. 가족 (0 = 본인)
+  const person = (p, k) => {
+    const P = `fam.${k}`, sp = (p.medPay || []);
+    return `<div class="ye-box"><div class="ye-box-h"><b>${esc(famName(p, k))}</b>${k ? yeDel(P) : ''}</div>
+      ${k ? g(yeF(w, `${P}.name`, '이름', 'text', { max: 20 }), yeF(w, `${P}.rel`, '관계', 'sel', { opts: YE_SEL.rel() })) : ''}
+      ${g(yeF(w, `${P}.birth`, '생년월일', 'date', { sub: k ? '나이로 기본공제 · 경로우대 · 자녀공제를 판단해요' : '' }), yeF(w, `${P}.disabled`, '장애인', 'sel', { opts: YE_SEL.dis }))}
+      <div class="ye-chks">${k ? yeF(w, `${P}.basic`, '기본공제 받기', 'chk', { sub: '연 소득 100만 원(근로소득만 있으면 총급여 500만 원) 이하' }) : ''}${k ? yeF(w, `${P}.foreign`, '외국인', 'chk') : ''}
+        ${k === 0 ? yeF(w, `${P}.woman`, '부녀자 공제', 'chk') + yeF(w, `${P}.single`, '한부모 공제', 'chk') + yeF(w, `${P}.marriage`, '혼인세액공제', 'chk', { sub: '2024~2026년 혼인신고 · 평생 한 번' }) : ''}
+        ${String(p.rel) === '4' ? yeF(w, `${P}.adopt`, `${y}년 출산 · 입양`, 'chk') : ''}${yeF(w, `${P}.medSpecial`, '건강보험 산정특례자', 'chk')}</div>
+      ${String(p.rel) === '4' && p.adopt ? g(yeF(w, `${P}.order`, '몇째', 'num'), '') : ''}
+      <div class="ye-mt"><span></span><b>간소화 자료</b><b>그 밖 영수증</b>
+        ${YE_MONEY.map(([m, l, both]) => `<span>${l}</span>${yeF(w, `${P}.nts.${m}`, '', 'won')}${both === 'both' ? yeF(w, `${P}.etc.${m}`, '', 'won', { dis: k === 0 && lock && (m === 'hi' || m === 'ei') }) : '<i class="muted">—</i>'}`).join('')}</div>
+      ${g(yeF(w, `${P}.eduKind`, '교육비 구분', 'sel', { opts: YE_SEL.edu }), '')}
+      <h4 class="ye-h">간소화에 없는 의료비 (지급처마다)</h4>
+      ${sp.map((m, j) => `<div class="ye-row">${yeF(w, `${P}.medPay.${j}.name`, '병원 · 약국', 'text', { max: 30 })}${yeF(w, `${P}.medPay.${j}.biz`, '사업자번호', 'text', { max: 12 })}${yeF(w, `${P}.medPay.${j}.proof`, '증빙', 'sel', { opts: YE_SEL.proof })}${yeF(w, `${P}.medPay.${j}.kind`, '종류', 'sel', { opts: YE_SEL.medKind })}${yeF(w, `${P}.medPay.${j}.cnt`, '건수', 'num')}${yeF(w, `${P}.medPay.${j}.amt`, '금액', 'won')}${yeDel(`${P}.medPay.${j}`)}</div>`).join('')}
+      <button type="button" class="btn sm" data-ye-add="${P}.medPay">${ic('plus')}의료비 지급처 더하기</button></div>`;
+  };
+  const list = (key, title, rowF, addLabel) => `${(w[key] || []).map((it, j) => `<div class="ye-box"><div class="ye-box-h"><b>${title(it, j)}</b>${yeDel(`${key}.${j}`)}</div>${rowF(`${key}.${j}`, it, j)}</div>`).join('')}<button type="button" class="btn sm" data-ye-add="${key}">${ic('plus')}${addLabel}</button>`;
+  const prev = list('prev', (it, j) => `종전 근무지 ${j + 1}${it.name ? ` · ${esc(it.name)}` : ''}`, P => `${g(yeF(w, `${P}.name`, '상호', 'text', { max: 40 }), yeF(w, `${P}.bizNo`, '사업자번호', 'text', { max: 12 }))}
+    ${g(yeF(w, `${P}.start`, '근무 시작일', 'date'), yeF(w, `${P}.end`, '끝난 날', 'date'))}${g(yeF(w, `${P}.pay`, '급여', 'won'), yeF(w, `${P}.bonus`, '상여', 'won'))}
+    ${g(yeF(w, `${P}.nontax.P01`, '식대 (비과세)', 'won'), yeF(w, `${P}.tax.it`, '결정세액 (소득세)', 'won', { sub: '종전 근무지 원천징수영수증의 결정세액' }))}${g(yeF(w, `${P}.tax.lt`, '결정세액 (지방소득세)', 'won'), '')}`, '종전 근무지 더하기');
+  const bankOpts = [['', '금융회사 고르기'], ...Y.BANKS];
+  const saves = list('saves', (it, j) => `${esc(Y.SAVE_KIND[it.kind] || '저축')}`, (P, it) => `${g(yeF(w, `${P}.kind`, '종류', 'sel', { opts: Object.entries(Y.SAVE_KIND), re: 1 }), yeF(w, `${P}.bank`, '금융회사', 'sel', { opts: bankOpts }))}
+    ${g(yeF(w, `${P}.acct`, '계좌번호 (증권번호)', 'text', { max: 20 }), yeF(w, `${P}.paid`, `${y}년에 낸 돈`, 'won'))}
+    ${it.kind === '61' ? g(yeF(w, `${P}.year`, '투자연도', 'num'), yeF(w, `${P}.inv`, '투자 구분', 'sel', { opts: YE_SEL.inv })) : ''}
+    ${['81', '82'].includes(String(it.kind)) ? g(yeF(w, `${P}.join`, '가입일', 'date'), yeF(w, `${P}.months`, '계약기간 (개월)', 'num')) : ''}`, '연금저축 · 퇴직연금 · 청약 더하기');
+  const rents = list('rents', (it, j) => `월세 ${j + 1}${it.lessor ? ` · ${esc(it.lessor)}` : ''}`, P => `${g(yeF(w, `${P}.lessor`, '집주인 이름', 'text', { max: 30 }), yeF(w, `${P}.type`, '주택 유형', 'sel', { opts: YE_SEL.house }))}
+    ${yeF(w, `${P}.addr`, '주소 (계약서대로)', 'text', { max: 70 })}${g(yeF(w, `${P}.area`, '계약 면적 (㎡)', 'num'), yeF(w, `${P}.amount`, `${y}년에 낸 월세`, 'won'))}
+    ${g(yeF(w, `${P}.from`, '계약 시작일', 'date'), yeF(w, `${P}.to`, '계약 끝나는 날', 'date'))}<p class="muted small">집주인 주민등록번호(사업자번호)는 제출 파일을 받을 때만 넣어요.</p>`, '월세 더하기');
+  const loans = list('loans', (it, j) => `개인에게 빌린 전세 자금 ${j + 1}`, P => `${g(yeF(w, `${P}.lender`, '빌려준 사람', 'text', { max: 30 }), yeF(w, `${P}.rate`, '이자율 (%)', 'num'))}
+    ${g(yeF(w, `${P}.from`, '빌린 날', 'date'), yeF(w, `${P}.to`, '갚을 날', 'date'))}${g(yeF(w, `${P}.total`, '원리금 상환액 계', 'won'), yeF(w, `${P}.principal`, '원금', 'won'))}
+    ${g(yeF(w, `${P}.interest`, '이자', 'won'), yeF(w, `${P}.ded`, '공제 금액', 'won'))}
+    ${g(yeF(w, `${P}.lessor`, '집주인 이름', 'text', { max: 30 }), yeF(w, `${P}.type`, '주택 유형', 'sel', { opts: YE_SEL.house }))}${yeF(w, `${P}.addr`, '주소', 'text', { max: 70 })}
+    ${g(yeF(w, `${P}.area`, '면적 (㎡)', 'num'), yeF(w, `${P}.deposit`, '전세 보증금', 'won'))}${g(yeF(w, `${P}.rfrom`, '임대차 시작일', 'date'), yeF(w, `${P}.rto`, '임대차 끝나는 날', 'date'))}`, '개인 차입금 더하기');
+  const famOpts = fam.map((p, k) => [String(k), famName(p, k)]);
+  const gifts = list('gifts', (it, j) => `${esc(Y.GIFT_KIND[it.kind] || '기부')}${it.org ? ` · ${esc(it.org)}` : ''}`, P => `${g(yeF(w, `${P}.who`, '기부한 사람', 'sel', { opts: famOpts }), yeF(w, `${P}.kind`, '종류', 'sel', { opts: Object.entries(Y.GIFT_KIND) }))}
+    ${g(yeF(w, `${P}.org`, '기부처', 'text', { max: 30 }), yeF(w, `${P}.biz`, '기부처 사업자번호', 'text', { max: 12 }))}
+    ${g(yeF(w, `${P}.amt`, '기부 금액', 'won'), yeF(w, `${P}.incentive`, '기부장려금 신청액', 'won'))}${g(yeF(w, `${P}.form`, '방법', 'sel', { opts: YE_SEL.form }), yeF(w, `${P}.cnt`, '건수', 'num'))}
+    <div class="ye-chks">${yeF(w, `${P}.nts`, '간소화 자료에 있음', 'chk')}</div>`, '기부금 더하기');
+  const carry = list('carry', (it, j) => `이월 기부금 ${j + 1}`, P => `${g(yeF(w, `${P}.kind`, '종류', 'sel', { opts: YE_SEL.carry }), yeF(w, `${P}.year`, '기부한 해', 'num'))}${g(yeF(w, `${P}.amt`, '기부 금액', 'won'), yeF(w, `${P}.used`, '지난해까지 공제받은 금액', 'won'))}`, '이월 기부금 더하기');
+  const births = list('births', (it, j) => `출산지원금 ${j + 1}`, P => `${g(yeF(w, `${P}.child`, '아이 이름', 'text', { max: 20 }), yeF(w, `${P}.date`, '받은 날', 'date'))}${g(yeF(w, `${P}.amt`, '금액', 'won'), yeF(w, `${P}.round`, '회차', 'sel', { opts: YE_SEL.round }))}${yeF(w, `${P}.biz`, '지급한 곳 사업자번호 (비우면 우리 학원)', 'text', { max: 12 })}`, '출산지원금 더하기');
+  const house = `<div class="ye-chks">${yeF(w, 'house.noHouse', '무주택 세대주 (세대원)', 'chk')}</div>
+    ${yeF(w, 'house.lenderRepay', '금융기관 주택임차차입금 원리금 상환액', 'won')}
+    <details class="ye-more"><summary>장기주택저당차입금 이자</summary>${Y.MORT.map(([k, , l]) => yeF(w, `house.${k}`, esc(l), 'won')).join('')}</details>
+    <h4 class="ye-h">월세</h4>${rents}<h4 class="ye-h">개인에게 빌린 전세 자금</h4>${loans}`;
+  const misc = `${g(yeF(w, 'misc.smallBiz', '노란우산 (소기업 · 소상공인 공제부금)', 'won'), yeF(w, 'misc.wageCut', '고용유지 임금 삭감액', 'won'))}
+    ${g(yeF(w, 'misc.esopContrib', '우리사주조합 출연금', 'won'), yeF(w, 'misc.esopVenture', '우리사주 (벤처)', 'won'))}
+    ${g(yeF(w, 'misc.taxLaw', '소득세법 세액감면', 'won'), yeF(w, 'misc.union', '납세조합공제', 'won'))}
+    ${g(yeF(w, 'misc.houseLoanCredit', '주택차입금 이자 세액공제', 'won'), yeF(w, 'misc.foreignTax', '외국납부세액공제', 'won'))}
+    <div class="ye-chks">${yeF(w, 'misc.stdOnly', '표준세액공제만 받기', 'chk', { sub: '끄면 특별공제와 표준세액공제 중 세금이 적은 쪽을 저절로 골라요' })}</div>
+    <h4 class="ye-h">출산지원금 (비과세)</h4>${births}`;
+  const cnt = a => (a || []).length;
+  return yeSec(open, 'pay', '급여 · 근무', auto && !st.manual ? '원천세 계산에서 저절로' : '직접 넣기', pay)
+    + yeSec(open, 'fam', '본인 · 가족 공제', `${fam.length}명 · 간소화 자료 숫자를 옮겨 적어요`, fam.map(person).join('') + `<button type="button" class="btn sm" data-ye-add="fam">${ic('plus')}가족 더하기</button>`)
+    + yeSec(open, 'save', '연금저축 · 퇴직연금 · 주택청약', cnt(w.saves) ? `${cnt(w.saves)}개` : '없으면 넘어가요', saves)
+    + yeSec(open, 'house', '주택자금 · 월세', cnt(w.rents) + cnt(w.loans) ? `월세 ${cnt(w.rents)} · 차입 ${cnt(w.loans)}` : '없으면 넘어가요', house)
+    + yeSec(open, 'gift', '기부금', cnt(w.gifts) + cnt(w.carry) ? `${cnt(w.gifts)}건 · 이월 ${cnt(w.carry)}건` : '없으면 넘어가요', `${gifts}<h4 class="ye-h">지난해에 다 못 받은 기부금 (이월)</h4>${carry}`)
+    + yeSec(open, 'prev', '종전 근무지', cnt(w.prev) ? `${cnt(w.prev)}곳` : '올해 다른 곳에서 일했으면', prev)
+    + yeSec(open, 'etc', '그 밖의 공제', '노란우산 · 출산지원금 · 감면 …', misc);
+}
+function yeBar(r) {
+  const C = r.C;
+  return `<div class="ye-bar-n"><div><span>결정세액</span><b class="num">${won(yeTax(C))}</b></div><div><span>이미 뗀 세금</span><b class="num">${won(yePaid(C, r.D))}</b></div><div><span>정산 결과</span><b>${yeDueChip(r.due)}</b></div></div>
+    <div class="muted small">총급여 ${won(C.C76 || 0)} · 과세표준 ${won(C.C115 || 0)} · 산출세액 ${won(C.C116 || 0)} · ${r.std ? '표준세액공제(13만 원)가 더 유리해서 그쪽으로 계산했어요' : '특별공제로 계산했어요'}</div>
+    ${r.err.length ? `<ul class="ye-err">${r.err.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}${r.warn.length ? `<ul class="ye-warn">${r.warn.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}`;
+}
+function yeDialog(name) {
+  const y = YE_Y, auto = yeAuto(y), row = yeRows(y).find(r => r.person_name === name), st = yeInput(name, y, row, auto);
+  let w = st.x; const open = new Set(row ? [] : ['pay', 'fam']);
+  const d = dialogEl();
+  d.innerHTML = `<form method="dialog" class="dlg wide ye-dlg" id="yeForm" novalidate autocomplete="off">
+    <h2>${esc(name)} · ${y}년 연말정산</h2>
+    <p class="muted small" style="margin:-6px 0 0">홈택스 "연말정산 간소화" 자료(강사님이 내려받아 주시는 PDF)와 영수증 숫자를 칸마다 옮겨 적어요. 넣는 대로 바로 계산돼요. 주민등록번호는 넣지 않아요.</p>
+    <div class="ye-bar" id="yeBar"></div>
+    <div id="yeBody"></div>
+    <p class="msg" id="dlgMsg" hidden></p>
+    <div class="acts">${row ? '<button type="button" class="btn ghost" id="yeWipe">입력 지우기</button>' : ''}<button type="button" class="btn" id="yeSlip">영수증 미리 보기</button><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary">저장</button></div>
+  </form>`;
+  if (!d.open) d.showModal();
+  const body = $('#yeBody'), bar = $('#yeBar');
+  let tm = 0;
+  const calcNow = () => { const r = yeCalc(w); bar.innerHTML = yeBar(r); return r; };
+  const paint = () => {
+    body.querySelectorAll('details[data-sec]').forEach(x => { if (x.open) open.add(x.dataset.sec); else open.delete(x.dataset.sec); });
+    const top = d.scrollTop;
+    body.innerHTML = yeBody(w, st, open); calcNow();
+    d.scrollTop = top;
+  };
+  const reAuto = () => { w = yeInput(name, y, { data: { x: w, manual: st.manual } }, auto).x; };
+  body.oninput = e => {
+    const el = e.target, p = el.dataset.p; if (!p) return;
+    const t = el.dataset.t, v = t === 'won' ? Math.max(0, numOf(el.value) || 0) : t === 'num' ? Math.max(0, +el.value || 0) : t === 'chk' ? el.checked : el.value;
+    if (t === 'won') { el.value = v ? comma(v) : ''; }
+    yeSet(w, p, v);
+    if (p.endsWith('.bank')) { const b = YE().BANKS.find(z => z[0] === v); yeSet(w, p.replace(/bank$/, 'bankName'), b ? b[1] : ''); }
+    if (el.dataset.re || /^fam\.\d+\.(rel|adopt)$/.test(p)) { paint(); return; }
+    clearTimeout(tm); tm = setTimeout(calcNow, 120);
+  };
+  body.onchange = e => {
+    const el = e.target;
+    if (el.dataset.yeManual) { st.manual = el.checked; if (!st.manual) reAuto(); paint(); return; }
+    if (el.dataset.yeCode && el.value) { yeSet(w, `emp.${el.dataset.yeCode}.${el.value}`, 0); paint(); }
+  };
+  body.onclick = e => {
+    const a = e.target.closest('[data-ye-add]'), x = e.target.closest('[data-ye-del]');
+    if (a) { const p = a.dataset.yeAdd, key = p.split('.').pop(), cur = yeGet(w, p) || []; cur.push(YE_ADD(y)[key]()); yeSet(w, p, cur); if (key === 'fam') open.add('fam'); paint(); }
+    if (x) {
+      const ks = x.dataset.yeDel.split('.'), last = ks.pop(), par = yeGet(w, ks.join('.'));
+      if (Array.isArray(par)) {
+        par.splice(+last, 1);
+        if (ks.join('.') === 'fam') (w.gifts || []).forEach(g => { const k = +g.who || 0; g.who = String(k === +last ? 0 : k > +last ? k - 1 : k); }); // 기부한 사람 번호 맞추기
+      } else if (par) delete par[last];
+      paint();
+    }
+  };
+  paint();
+  const fail = t => { const m = $('#dlgMsg'); m.innerHTML = t; m.hidden = false; m.scrollIntoView({ block: 'nearest' }); };
+  $('#dlgCancel').onclick = () => d.close();
+  $('#yeSlip').onclick = () => yeSlip(name, w);
+  if (row) $('#yeWipe').onclick = async () => {
+    if (!confirm(`${name} 선생님의 ${y}년 연말정산 입력을 지울까요? (화면 위 되돌리기로 살릴 수 있어요)`)) return;
+    if (!REAL) { const o = yeDemo(); delete o[`${y}:${name}`]; try { sessionStorage.setItem('asc-demo-ye', JSON.stringify(o)); } catch (er) { /* 이번만 */ } d.close(); render(); toast('지웠어요'); return; }
+    const { error } = await SB.from('yearend_inputs').delete().eq('id', row.id);
+    if (error) return fail(dbErr(error, '지우지'));
+    d.close(); await loadRows('yearend_inputs', 'year'); render(); toast('지웠어요');
+  };
+  $('#yeForm').onsubmit = async e => {
+    e.preventDefault();
+    const x = JSON.parse(JSON.stringify(w)); delete x.year;
+    const r = yeCalc(w), data = { x, manual: st.manual };
+    const result = { gross: r.C.C76 || 0, tax: yeTax(r.C), paid: yePaid(r.C, r.D), due: r.due.total || 0, std: !!r.std, err: r.err.length, warn: r.warn.length };
+    if (JSON.stringify(data).length > 190000) return fail('넣은 내용이 너무 많아요. 의료비 지급처 · 기부금 줄을 줄여 주세요.');
+    if (!REAL) {
+      const o = yeDemo(); o[`${y}:${name}`] = { year: y, person_name: name, data, result, updated_by_name: ME.name, updated_at: new Date().toISOString() };
+      try { sessionStorage.setItem('asc-demo-ye', JSON.stringify(o)); } catch (er) { /* 이번만 */ }
+      d.close(); render(); toast(`${name} 선생님 연말정산을 넣었어요 (예시 계정은 이 창에서만 남아요)`); return;
+    }
+    const q = row ? SB.from('yearend_inputs').update({ data, result }).eq('id', row.id) : SB.from('yearend_inputs').insert({ academy_id: REAL.academy.id, year: y, person_name: name, data, result });
+    const { error } = await q;
+    if (error) return fail(dbErr(error));
+    d.close(); await loadRows('yearend_inputs', 'year'); render();
+    toast(`${name} · ${r.due.total < 0 ? `${won(-r.due.total)} 돌려받아요` : r.due.total > 0 ? `${won(r.due.total)} 더 내요` : '더 내거나 받을 돈 없음'}${r.err.length ? ` · 확인할 것 ${r.err.length}개` : ''}`);
+  };
+}
+function yeAddDialog() {
+  const d = dialogEl();
+  d.innerHTML = `<form method="dialog" class="dlg" id="yaForm" novalidate><h2>${YE_Y}년 연말정산할 강사 더하기</h2>
+    <p class="muted small" style="margin:-6px 0 0">원천세 계산에 "근로소득"으로 넣지 않은 강사예요. 급여 · 이미 뗀 세금은 공제 창에서 직접 넣어요.</p>
+    <label class="f">강사 이름 *<input name="n" maxlength="20" autocomplete="off" required></label>
+    <p class="msg" id="dlgMsg" hidden></p>
+    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">취소</button><button class="btn primary">다음</button></div></form>`;
+  if (!d.open) d.showModal();
+  $('#dlgCancel').onclick = () => d.close();
+  $('#yaForm').onsubmit = e => {
+    e.preventDefault();
+    const n = d.querySelector('[name=n]').value.trim(), m = $('#dlgMsg');
+    if (!n) { m.textContent = '이름을 넣어 주세요.'; m.hidden = false; return; }
+    if (yeList(YE_Y).some(p => p.name === n)) { m.textContent = '이미 목록에 있어요. 그 줄의 "공제 넣기"를 눌러 주세요.'; m.hidden = false; return; }
+    yeDialog(n);
+  };
+}
+// 근로소득 원천징수영수증 (참고용 인쇄) — 국세청 서식의 숫자 칸을 같은 순서로
+const YE_SLIP = [['C76', '총급여'], ['C77', '근로소득공제'], ['C78', '근로소득금액'], ['C79', '본인 공제'], ['C80', '배우자 공제'], ['C81ⓑ', '부양가족 공제'], ['C82ⓑ', '경로우대 공제'], ['C83ⓑ', '장애인 공제'],
+  ['C84', '부녀자 공제'], ['C85', '한부모가족 공제'], ['C86ⓑ', '국민연금보험료'], ['C87ⓑ', '공무원연금'], ['C88ⓑ', '군인연금'], ['C89ⓑ', '사립학교교직원연금'], ['C90ⓑ', '별정우체국연금'],
+  ['C91ⓑ', '건강보험료 (노인장기요양 포함)'], ['C92ⓑ', '고용보험료'], ['C93ⓐ', '주택임차차입금 원리금 (대출기관)'], ['C93ⓑ', '주택임차차입금 원리금 (거주자)'],
+  ['C94ⓐ', '장기주택저당차입금 이자 (2011년 이전 · 15년 미만)'], ['C94ⓑ', '〃 (15~29년)'], ['C94ⓒ', '〃 (30년 이상)'], ['C95ⓐ', '〃 (고정금리 · 비거치)'], ['C95ⓑ', '〃 (그 밖)'],
+  ['C96ⓐ', '〃 (2012년 이후 · 고정금리 · 비거치)'], ['C96ⓑ', '〃 (2012년 이후 · 고정금리 또는 비거치)'], ['C96ⓒ', '〃 (2012년 이후 · 그 밖)'], ['C96ⓓ', '〃 (2015년 이후 · 10~15년)'],
+  ['C99', '특별소득공제 계'], ['C100', '차감소득금액'], ['C101', '개인연금저축'], ['C102', '소기업 · 소상공인 공제부금'], ['C103', '청약저축'], ['C104', '주택청약종합저축'], ['C105', '근로자주택마련저축'],
+  ['C106', '투자조합출자 등'], ['C107', '신용카드 등 사용액'], ['C108', '우리사주조합 출연금'], ['C109', '고용유지중소기업 근로자'], ['C110', '청년형 장기집합투자증권저축'], ['C111', '국민참여형 국민성장집합투자증권저축'],
+  ['C113', '그 밖의 소득공제 계'], ['C114', '소득공제 종합한도 초과액'], ['C115', '종합소득 과세표준'], ['C116', '산출세액'], ['C117', '세액감면 (소득세법)'], ['C118', '세액감면 (조특법)'], ['C119', '세액감면 (조특법 제30조)'],
+  ['C120', '세액감면 (조세조약)'], ['C122', '세액감면 계'], ['C123', '근로소득 세액공제'], ['C124', '혼인 세액공제'], ['C125ⓑ', '자녀 세액공제'], ['C126ⓑ', '출산 · 입양 세액공제'],
+  ['C127ⓑ', '연금계좌 (과학기술인공제)'], ['C128ⓑ', '연금계좌 (퇴직연금)'], ['C129ⓑ', '연금계좌 (연금저축)'], ['C130ⓑ', '연금계좌 (ISA 만기 전환)'], ['C131ⓑ', '보장성 보험료'], ['C132ⓑ', '장애인전용 보장성 보험료'],
+  ['C133ⓑ', '의료비'], ['C134ⓑ', '교육비'], ['C135ⓑ', '정치자금 기부금 (10만 원 이하)'], ['C136ⓑ', '정치자금 기부금 (10만 원 초과)'], ['C137ⓑ', '고향사랑 기부금 (10만 원 이하)'], ['C138ⓑ', '고향사랑 기부금 (10만 원 초과)'],
+  ['C139ⓑ', '고향사랑 기부금 (특별재난지역 10만 원 이하)'], ['C140ⓑ', '고향사랑 기부금 (특별재난지역 10만 원 초과)'], ['C141ⓑ', '특례기부금'], ['C142ⓑ', '우리사주조합 기부금'], ['C143ⓑ', '일반기부금 (종교단체 외)'],
+  ['C144ⓑ', '일반기부금 (종교단체)'], ['C145', '특별세액공제 계'], ['C146', '표준세액공제'], ['C147', '납세조합공제'], ['C148', '주택차입금'], ['C149', '외국납부'], ['C150ⓑ', '월세 세액공제'], ['C151', '세액공제 계']];
+const YE_SLIP_KEEP = new Set(['C76', 'C77', 'C78', 'C79', 'C100', 'C115', 'C116', 'C123', 'C151']);
+function yeSlip(name, wx) {
+  const y = YE_Y, auto = yeAuto(y), row = yeRows(y).find(r => r.person_name === name), x = wx || yeInput(name, y, row, auto).x, r = yeCalc(x), C = r.C, info = whtInfo(), e = x.emp || {};
+  const w = window.open('', '_blank', 'width=720,height=900');
+  if (!w) { toast('팝업이 막혀 있어요. 팝업을 허용해 주세요'); return; }
+  const n = v => comma(Math.round(v || 0)) || '0', inc = [['C26', '급여'], ['C27', '상여'], ['C28', '인정상여'], ['C29', '주식매수선택권 행사이익'], ['C30', '우리사주조합 인출금'], ['C31', '임원 퇴직소득 한도초과액'], ['C32', '직무발명보상금'], ['C35', '계']];
+  const sg = k => (C[k] ? -1 : 1) * (C[k + '#'] || 0);
+  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>근로소득 원천징수영수증 ${esc(name)} ${y}</title>
+  <style>body{font-family:Pretendard,system-ui,sans-serif;color:#111;margin:0;padding:28px;font-size:13px}h1{font-size:20px;text-align:center;margin:0 0 4px;letter-spacing:.1em}.c{text-align:center;color:#555;margin:0 0 14px}
+  h2{font-size:14px;margin:16px 0 6px;border-left:4px solid #111;padding-left:8px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #bbb;padding:5px 6px;text-align:left}th{background:#f2f2f2;font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.note{font-size:11px;color:#666;margin-top:12px}.btn{margin-top:14px;padding:10px 18px;border:1px solid #333;border-radius:8px;background:#fff;font-size:14px;cursor:pointer}@media print{.btn{display:none}body{padding:0}}</style></head><body>
+  <h1>근로소득 원천징수영수증</h1><p class="c">${y}년 귀속 · ${r.std ? '표준세액공제' : '특별공제'} · ${e.settle === '2' ? '중도 퇴사' : '계속 근무'}</p>
+  <table><tr><th>징수의무자 (상호)</th><td>${esc(info.name || '')}</td><th>사업자등록번호</th><td>${esc(info.bizno || '')}</td></tr>
+    <tr><th>대표자</th><td>${esc(info.ceo || '')}</td><th>소득자</th><td>${esc(name)}${x.fam && x.fam[0] && x.fam[0].birth ? ` (${esc(x.fam[0].birth)})` : ''}</td></tr>
+    <tr><th>근무 기간</th><td colspan="3">${esc(e.start || '')} ~ ${esc(e.end || '')}</td></tr></table>
+  <h2>Ⅰ 근무처별 소득 명세</h2><table><tr><th>구분</th><th class="n">주(현)</th>${r.D.map((d, i) => `<th class="n">종(전) ${i + 1}</th>`).join('')}<th class="n">합계</th></tr>
+    ${inc.map(([k, l]) => { const dk = 'D' + (+k.slice(1) - 11); return `<tr><td>${l}</td><td class="n">${n(C[k])}</td>${r.D.map(d => `<td class="n">${n(d[dk])}</td>`).join('')}<td class="n">${n((C[k] || 0) + sum(r.D, d => d[dk] || 0))}</td></tr>`; }).join('')}</table>
+  <h2>Ⅱ 비과세 · 감면 소득</h2><table><tr><td>비과세 소득 계</td><td class="n">${n(C.C73)}</td><td>감면 소득 계</td><td class="n">${n(C.C74)}</td></tr></table>
+  <h2>Ⅲ 세액 명세</h2><table><tr><th>구분</th><th class="n">소득세</th><th class="n">지방소득세</th><th class="n">농어촌특별세</th></tr>
+    <tr><td>결정세액</td><td class="n">${n(C['C152ⓐ'])}</td><td class="n">${n(C['C152ⓑ'])}</td><td class="n">${n(C['C152ⓒ'])}</td></tr>
+    ${r.D.map((d, i) => `<tr><td>기납부 · 종(전) ${i + 1}</td><td class="n">${n(d['D64ⓐ'])}</td><td class="n">${n(d['D64ⓑ'])}</td><td class="n">${n(d['D64ⓒ'])}</td></tr>`).join('')}
+    <tr><td>기납부 · 주(현)</td><td class="n">${n(C['C154ⓐ'])}</td><td class="n">${n(C['C154ⓑ'])}</td><td class="n">${n(C['C154ⓒ'])}</td></tr>
+    ${C['C155ⓐ'] || C['C155ⓑ'] ? `<tr><td>납부특례세액</td><td class="n">${n(C['C155ⓐ'])}</td><td class="n">${n(C['C155ⓑ'])}</td><td class="n">${n(C['C155ⓒ'])}</td></tr>` : ''}
+    <tr><th>차감징수세액 (− 는 돌려줌)</th><th class="n">${n(sg('C156ⓐ'))}</th><th class="n">${n(sg('C156ⓑ'))}</th><th class="n">${n(sg('C156ⓒ'))}</th></tr></table>
+  <p>실효세율 ${((C.C153 || 0) / 10).toFixed(1)}%</p>
+  <h2>정산 명세</h2><div class="two">${[0, 1].map(h => { const L = YE_SLIP.filter(([k]) => YE_SLIP_KEEP.has(k) || C[k]); const half = Math.ceil(L.length / 2); return `<table>${L.slice(h * half, (h + 1) * half).map(([k, l]) => `<tr><td>${l}</td><td class="n">${n(C[k])}</td></tr>`).join('')}</table>`; }).join('')}</div>
+  <p class="note">학원지원센터가 국세청 「${YE().YEAR}년 귀속 근로소득 전산매체 제출요령」 계산식으로 만든 참고용이에요. 공식 영수증은 홈택스에 지급명세서를 낸 뒤 홈택스에서 뽑을 수 있어요. 0원인 공제 줄은 뺐어요.${r.err.length ? ` 확인할 것: ${esc(r.err.join(' / '))}` : ''}</p>
+  <button class="btn" onclick="print()">인쇄 · PDF로 저장</button></body></html>`);
+  w.document.close();
+}
+/* 홈택스 제출 파일 — 대표자 · 강사 · 가족 · 집주인 · 출산 자녀 주민등록번호는 이 창에서만 넣고, 받거나 닫으면 지워요 */
+function yeFileDialog() {
+  const y = YE_Y, list = yeList(y), info = { who: '3', dept: '행정', staff: ROLE === 'owner' ? ME.name : '', ...whtInfo() };
+  const d = dialogEl();
+  const f = (k, label, ph, extra = '') => `<label class="f">${label}<input name="${k}" value="${esc(info[k] || '')}" placeholder="${ph}" ${extra}></label>`;
+  const rrn = (key, label) => `<label class="f">${label}<input data-rrn="${key}" inputmode="numeric" maxlength="14" placeholder="13자리" autocomplete="off"></label>`;
+  const person = (p, i) => {
+    const r = p.r, bs = (p.x.births || []).filter(b => +b.amt > 0), need = [
+      ...r.fam.slice(1).map((m, k) => rrn(`${i}.fam.${k + 1}`, `${esc(m.name || '가족')} (${esc(YE().REL[m.rel] || '')})`)),
+      ...r.rents.map((m, k) => rrn(`${i}.rents.${k}`, `월세 집주인 ${esc(m.lessor || '')} (주민 · 사업자번호)`)),
+      ...r.loans.flatMap((m, k) => [rrn(`${i}.loans.${k}`, `빌려준 사람 ${esc(m.lender || '')}`), rrn(`${i}.lessors.${k}`, `집주인 ${esc(m.lessor || '')}`)]),
+      ...bs.map((b, k) => rrn(`${i}.births.${k}`, `출산지원금 자녀 ${esc(b.child || '')}`))];
+    return `<div class="ye-box ye-fp" data-i="${i}"><div class="ye-box-h"><label class="chk-line"><input type="checkbox" name="on" checked><b>${esc(p.name)}</b></label><span class="muted small">결정세액 ${won(yeTax(r.C))} · ${r.err.length ? `<span class="chip crit">확인할 것 ${r.err.length}</span>` : yeDueChip(r.due)}</span></div>
+      <div class="grid2 even">${rrn(`${i}.self`, '본인 주민등록번호 *')}${need.join('')}</div></div>`;
+  };
+  d.innerHTML = `<form method="dialog" class="dlg wide" id="yfForm" novalidate autocomplete="off">
+    <h2>${y}년 귀속 근로소득 지급명세서 제출 파일</h2>
+    <p class="muted small" style="margin:-6px 0 0">연말정산한 근로계약 강사를 홈택스에 내는 파일이에요 · ${md(taxInfo(`yearend:${y}`).due)}까지</p>
+    <div class="grid2 even">${f('bizno', '사업자등록번호 *', '123-45-67890', 'inputmode="numeric" maxlength="12"')}${f('hometaxId', '홈택스 아이디 *', '홈택스에 로그인하는 아이디', 'maxlength="20"')}</div>
+    <div class="grid2 even">${f('name', '상호 (학원 이름) *', '하늘영어학원', 'maxlength="30"')}${f('office', '관할 세무서 코드 *', '숫자 3자리', 'inputmode="numeric" maxlength="3"')}</div>
+    <div class="grid2 even">${f('ceo', '대표자 이름 *', '홍길동', 'maxlength="15"')}<label class="f">대표자 주민등록번호 * (저장 안 함)<input name="ceoRrn" inputmode="numeric" maxlength="14" placeholder="13자리" autocomplete="off"></label></div>
+    <div class="grid2 even"><label class="f">제출자<select name="who"><option value="3" ${info.who !== '2' ? 'selected' : ''}>개인 사업자</option><option value="2" ${info.who === '2' ? 'selected' : ''}>법인</option></select></label>${f('dept', '담당 부서 *', '행정', 'maxlength="15"')}</div>
+    <div class="grid2 even">${f('staff', '담당자 이름 *', '홍길동', 'maxlength="15"')}${f('tel', '담당자 전화 *', '031-123-4567', 'type="tel" maxlength="15"')}</div>
+    <h3 class="note-h">강사마다 주민등록번호</h3>${list.map(person).join('')}
+    <p class="muted small tx-file-note">${ic('shield')}<span>주민등록번호는 어디에도 저장하지 않아요. 파일을 받을 때만 쓰고 창을 닫으면 사라져요. 가족 생년월일과 주민번호 앞자리가 다르면 알려 드려요.</span></p>
+    <ol class="tx-steps small"><li>파일을 받아요: 근로소득 <b>C</b>+사업자번호(예: C1234567.890), 의료비가 있으면 <b>CA</b>+사업자번호도 함께</li><li>홈택스 → 지급명세서 · 자료제출 → 근로소득 지급명세서 → <b>변환제출</b>에서 파일을 골라요. 의료비 지급명세서도 같은 곳에서 따로 올려요 (메뉴 이름은 조금 다를 수 있어요)</li><li>검증이 끝나면 <b>제출</b>을 눌러요</li></ol>
+    <p class="msg" id="dlgMsg" hidden></p>
+    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary">${ic('download')}제출 파일 받기</button></div>
+  </form>`;
+  if (!d.open) d.showModal();
+  const ins = () => d.querySelectorAll('[data-rrn], [name=ceoRrn]');
+  const wipe = () => ins().forEach(i => { i.value = ''; });
+  const fail = t => { const e = $('#dlgMsg'); e.innerHTML = t; e.hidden = false; e.scrollIntoView({ block: 'nearest' }); };
+  $('#dlgCancel').onclick = () => { wipe(); d.close(); };
+  d.addEventListener('close', wipe, { once: true });
+  ins().forEach(i => i.oninput = () => { const v = i.value.replace(/\D/g, '').slice(0, 13); i.value = v.length > 6 ? `${v.slice(0, 6)}-${v.slice(6)}` : v; });
+  $('#yfForm').onsubmit = async e => {
+    e.preventDefault();
+    try { await loadEuckr(); } catch (er) { return fail('한글 코드 표를 불러오지 못했어요. 새로 고친 뒤 다시 해 주세요.'); }
+    const keep = ['bizno', 'hometaxId', 'name', 'office', 'who', 'ceo', 'dept', 'staff', 'tel'];
+    const v = Object.fromEntries(keep.map(k => [k, d.querySelector(`[name=${k}]`).value.trim()]));
+    const pick = [...d.querySelectorAll('.ye-fp')].filter(b => b.querySelector('[name=on]').checked).map(b => {
+      const i = +b.dataset.i, p = list[i], g = k => { const el = b.querySelector(`[data-rrn="${i}.${k}"]`); return el ? el.value : ''; };
+      const arr = (key, n) => Array.from({ length: n }, (_, k) => g(`${key}.${k}`));
+      return { x: p.x, r: p.r, rrn: { self: g('self'), fam: ['', ...p.r.fam.slice(1).map((m, k) => g(`fam.${k + 1}`))], rents: arr('rents', p.r.rents.length), loans: arr('loans', p.r.loans.length), lessors: arr('lessors', p.r.loans.length), births: arr('births', (p.x.births || []).filter(z => +z.amt > 0).length) } };
+    });
+    let out;
+    try { out = YE().build({ ...v, kind: v.who, ceoRrn: d.querySelector('[name=ceoRrn]').value }, pick, { today: TODAY, year: y }); } catch (er) { return fail(`파일을 만들지 못했어요 (${esc(er.message)}). 이 문구를 "센터에 문의하기"로 보내 주세요.`); }
+    if (out.errs) return fail(out.errs.map(esc).join('<br>'));
+    if (out.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${out.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요?`)) return;
+    try { localStorage.setItem(whtKey(), JSON.stringify({ ...whtInfo(), ...v })); } catch (er) { /* 이번만 */ }
+    out.files.forEach((fl, k) => setTimeout(() => {
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([fl.bytes], { type: 'application/octet-stream' })), download: fl.name });
+      document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }, k * 400));
+    wipe(); d.close();
+    toast(`${out.files.map(fl => `${fl.name} (${fl.what})`).join(' · ')} 파일을 받았어요 · ${out.people}명 · 홈택스 "변환제출"에 올려 주세요${REAL ? '' : ' (예시 숫자예요)'}`);
+  };
+}
 function bindTax() {
   on('[data-tax-tab]', b => { TAX_TAB = b.dataset.taxTab; render(); });
-  on('[data-tax-go]', b => { TAX_TAB = b.dataset.taxGo; const a = b.dataset.arg; if (TAX_TAB === 'wht') TAX_M = a; else TAX_Y = +a; render(); scrollTo(0, 0); });
+  on('[data-tax-go]', b => { TAX_TAB = b.dataset.taxGo; const a = b.dataset.arg; if (TAX_TAB === 'wht') TAX_M = a; else if (TAX_TAB === 'yearend') YE_Y = +a; else TAX_Y = +a; render(); scrollTo(0, 0); });
   on('[data-tax-m]', b => { TAX_M = shiftMonth(TAX_M, +b.dataset.taxM); render(); });
   on('[data-tax-y]', b => { TAX_Y += +b.dataset.taxY; render(); });
   on('[data-tax-done]', b => { b.disabled = true; taxMark(b.dataset.taxDone, b.dataset.on === '1'); });
@@ -12505,6 +12931,11 @@ function bindTax() {
     };
   });
   on('[data-act="whtFile"]', () => whtFileDialog(TAX_M));
+  on('[data-ye-y]', b => { YE_Y += +b.dataset.yeY; render(); });
+  on('[data-ye-edit]', b => yeDialog(b.dataset.yeEdit));
+  on('[data-ye-slip]', b => yeSlip(b.dataset.yeSlip));
+  on('[data-act="yeAdd"]', () => yeAddDialog());
+  on('[data-act="yeFile"]', () => yeFileDialog());
   on('[data-act="simpleFile"]', () => simpleFileDialog(TAX_M));
   on('[data-act="dailyFile"]', () => dailyFileDialog(TAX_M));
   on('[data-act="taxDed"]', b => taxDedDialog(+b.dataset.year));
