@@ -1919,3 +1919,13 @@ dialog:has(.bulk-dlg) { width: min(900px, calc(100vw - 32px)); }
 .mg-grp b { color: var(--muted); font-weight: 600; }
 .mg-tr.th + .mg-grp { padding-top: 8px; }
 .mg-f { margin: -4px 0 8px; }
+/* 원생 명단: 같은 이름(겹친 학생) 칩 — 누르면 그 이름만 */
+.dup-chip { cursor: pointer; border: 0; font: inherit; font-size: 12px; margin-left: 4px; }
+/* 인투 스피킹 랩 잇는 법 · 앱 학생 이어 주기 */
+.spk-how { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--sunk); font-size: 14px; }
+.spk-how > b { display: flex; align-items: center; gap: 6px; }
+.spk-how ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; color: var(--muted); }
+.app-ppl-act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.app-ppl-act select { max-width: 180px; }
+.app-ppl-more summary { cursor: pointer; font-size: 14px; color: var(--muted); margin-top: 6px; }
+@media (max-width: 640px) { .app-ppl .li { flex-wrap: wrap; } .app-ppl-act { width: 100%; justify-content: flex-start; } }
