@@ -2662,8 +2662,8 @@ async function adminExport(from, to, pick, label) {
     const pl = REAL.payroll.filter(x => x.month >= from.slice(0, 7) && x.month <= to.slice(0, 7)).sort((a, b) => a.month.localeCompare(b.month));
     summary.push(['원천세', '지급', `${pl.length}건`, won(sum1(pl, x => x.gross))], ['원천세', '원천징수 합계', won(sum1(pl, x => x.income_tax + x.local_tax)), '소득세 + 지방소득세']);
     add('원천세', [...head('원천세'), ['지급 달', '이름', '구분', '근무일', '지급액(원)', '소득세(원)', '지방소득세(원)', '원천징수 합계(원)', '실지급액(원)', '지급일', '메모'],
-      ...pl.map(x => [x.month, x.person_name, PAY_KINDS[x.kind] || x.kind, x.kind === 'daily' ? S(x.days || '') : '', S(x.gross), S(x.income_tax), S(x.local_tax), S(x.income_tax + x.local_tax), S(x.gross - x.income_tax - x.local_tax), x.paid_on || '', x.memo || '']),
-      [], ['합계', '', '', '', S(sum1(pl, x => x.gross)), S(sum1(pl, x => x.income_tax)), S(sum1(pl, x => x.local_tax)), S(sum1(pl, x => x.income_tax + x.local_tax)), S(sum1(pl, x => x.gross - x.income_tax - x.local_tax))]], [9, 10, 14, 7, 12, 11, 12, 14, 12, 11, 18]);
+      ...pl.map(x => [x.month, x.person_name, PAY_KINDS[x.kind] || x.kind, x.kind === 'daily' ? S(x.days || '') : '', S(x.gross), S(x.income_tax), S(x.local_tax), S(x.income_tax + x.local_tax), S(payNet(x)), x.paid_on || '', x.memo || '']),
+      [], ['합계', '', '', '', S(sum1(pl, x => x.gross)), S(sum1(pl, x => x.income_tax)), S(sum1(pl, x => x.local_tax)), S(sum1(pl, x => x.income_tax + x.local_tax)), S(sum1(pl, payNet))]], [9, 10, 14, 7, 12, 11, 12, 14, 12, 11, 18]);
   }
   if (has('paper')) {
     const pw = REAL.paperwork.filter(x => !x.due || (x.due >= from && x.due <= addDays(to, 60))).sort((a, b) => String(a.due).localeCompare(String(b.due)));
@@ -2696,30 +2696,39 @@ async function adminExport(from, to, pick, label) {
    "재정 지출에도 넣기"를 켜면 강사 급여 지출로 함께 들어가요. 다음 달 10일까지 홈택스 신고. */
 const PAY_KINDS = { freelance: '프리랜서 3.3%', daily: '일용직', wage: '근로소득 (간이세액)', other: '직접 넣기' };
 const cut10 = n => Math.floor(Math.max(0, n) / 10) * 10;
-function calcTax(kind, gross, days, manual) {
+// o(근로소득): { nontax 비과세, family 공제대상가족(본인 포함), kids 8~20세 자녀, pct 80·100·120, ins { np, hi, ei } 켜고 끄기 } → 간이세액표(assets/wagetax.js) + 4대보험
+function calcTax(kind, gross, days, manual, o) {
   gross = Math.max(0, Math.round(gross || 0));
-  let it = 0;
+  let it = 0, ins = null;
   if (kind === 'freelance') it = cut10(gross * 0.03);
   else if (kind === 'daily') { const n = Math.max(1, Math.round(days || 1)), per = Math.floor(Math.max(0, gross / n - 150000) * 0.027); it = per < 1000 ? 0 : cut10(per * n); }
-  else it = cut10(manual || 0);
-  const lt = cut10(it * 0.1);
-  return { income_tax: it, local_tax: lt, net: gross - it - lt };
+  else if (kind === 'wage' && o && window.WAGE) {
+    const pay = Math.max(0, gross - Math.max(0, Math.round(o.nontax || 0)));
+    it = WAGE.wageTax(pay, o.family, o.kids, o.pct);
+    ins = WAGE.wageIns(pay, o.ins || {});
+  } else it = cut10(manual || 0);
+  const lt = cut10(it * 0.1), insMe = ins ? ins.total : 0;
+  return { income_tax: it, local_tax: lt, ins, net: gross - it - lt - insMe };
 }
+// 4대보험 근로자 부담 합 (payroll.ins) · 실지급액
+const insSum = x => x && x.ins ? ['np', 'hi', 'ltc', 'ei'].reduce((a, k) => a + (+x.ins[k] || 0), 0) : 0;
+const payNet = x => x.gross - x.income_tax - x.local_tax - insSum(x);
+const INS_NAME = { np: '국민연금', hi: '건강보험', ltc: '장기요양', ei: '고용보험' };
 const payOf = m => REAL.payroll.filter(x => x.month === m).sort((a, b) => a.person_name.localeCompare(b.person_name, 'ko'));
 function payrollSheet(m) {
   const list = payOf(m);
   return {
     rows: [[`${REAL.academy.name} 원천세 계산표 (${monthLabel(m)} 지급분)`], [`만든 날 ${TODAY}`], [],
-      ['이름', '구분', '근무일', '지급액(원)', '소득세(원)', '지방소득세(원)', '원천징수 합계(원)', '실지급액(원)', '지급일', '메모'],
-      ...list.map(x => [x.person_name, PAY_KINDS[x.kind], x.kind === 'daily' ? String(x.days || '') : '', String(x.gross), String(x.income_tax), String(x.local_tax), String(x.income_tax + x.local_tax), String(x.gross - x.income_tax - x.local_tax), x.paid_on || '', x.memo || '']),
-      [], ['* 신고 · 납부 기한: 다음 달 10일 (홈택스 → 원천세 신고). 일용직은 지급명세서도 함께 내요. 세액은 참고용이에요.']],
-    file: `withholding_${m}.xlsx`, widths: [12, 16, 8, 14, 12, 14, 16, 14, 12, 20]
+      ['이름', '구분', '근무일', '지급액(원)', '소득세(원)', '지방소득세(원)', '원천징수 합계(원)', '4대보험 본인(원)', '실지급액(원)', '지급일', '메모'],
+      ...list.map(x => [x.person_name, PAY_KINDS[x.kind], x.kind === 'daily' ? String(x.days || '') : '', String(x.gross), String(x.income_tax), String(x.local_tax), String(x.income_tax + x.local_tax), String(insSum(x)), String(payNet(x)), x.paid_on || '', x.memo || '']),
+      [], ['* 신고 · 납부 기한: 다음 달 10일 (홈택스 → 원천세 신고). 일용직은 지급명세서도 함께 내요. 근로소득은 간이세액표(2026.3.1)와 2026년 4대보험 요율로 계산했어요. 세액은 참고용이에요.']],
+    file: `withholding_${m}.xlsx`, widths: [12, 16, 8, 14, 12, 14, 16, 14, 14, 12, 20]
   };
 }
 function payrollPage() {
   if (!REAL) return head('원천세 계산', '강사 지급액을 넣으면 소득세 · 지방소득세 · 실지급액이 저절로 계산돼요.') + `<section class="card empty"><span class="tile-ic">${ic('calc')}</span><h2>실제 학원 계정에서 써요</h2><p class="muted">예시 계정에서는 저장되지 않아요. 로그인하면 강사마다 지급액을 넣고 엑셀 계산표까지 바로 받아요.</p></section>`;
   const m = MONTH, list = payOf(m), last = payOf(shiftMonth(m, -1));
-  const t = { g: sum(list, x => x.gross), i: sum(list, x => x.income_tax), l: sum(list, x => x.local_tax) };
+  const t = { g: sum(list, x => x.gross), i: sum(list, x => x.income_tax), l: sum(list, x => x.local_tax), s: sum(list, insSum) };
   const due = nextMonthDay(m, 10), filed = REAL.paperwork.find(p => p.auto_key === `wht:${m}`);
   const acts = `${last.length && list.length < last.length ? `<button class="btn" data-act="payCopy">지난달 ${last.length}명 불러오기</button>` : ''}<button class="btn" data-act="payXlsx" ${list.length ? '' : 'disabled'}>${ic('download')}엑셀로 받기</button><button class="btn" data-act="bulkPay">${ic('sheet')}대량이체 파일</button><button class="btn primary" data-act="payAdd">${ic('plus')}지급 넣기</button>`;
   return head('원천세 계산', '강사마다 이번 달 지급액만 넣으면 세금이 저절로 계산돼요. 엑셀 계산표를 받아 다음 달 10일까지 홈택스에 신고해요.', acts) + `
@@ -2728,18 +2737,18 @@ function payrollPage() {
     <div class="stat"><span>지급 합계</span><b class="num">${won(t.g)}</b></div>
     <div class="stat"><span>소득세</span><b class="num">${won(t.i)}</b></div>
     <div class="stat"><span>지방소득세</span><b class="num">${won(t.l)}</b></div>
-    <div class="stat"><span>실지급액</span><b class="num">${won(t.g - t.i - t.l)}</b></div>
+    <div class="stat"><span>실지급액</span><b class="num">${won(t.g - t.i - t.l - t.s)}</b>${t.s ? `<small class="muted">4대보험 본인 ${won(t.s)} 뺌</small>` : ''}</div>
   </div>
   ${list.length ? `<section class="card"><div class="list stack">${list.map(x => `
     <div class="li link" data-pay-edit="${x.id}" role="button" tabindex="0">
       <span class="av" style="background:var(--r-teacher)">${esc(x.person_name[0])}</span>
       <div><div class="t">${esc(x.person_name)} <span class="chip info">${PAY_KINDS[x.kind]}${x.kind === 'daily' && x.days ? ` · ${x.days}일` : ''}</span>${x.expense_id ? ' <span class="chip good">재정 지출에 넣음</span>' : ''}</div>
-        <div class="d">지급 ${won(x.gross)} · 소득세 ${won(x.income_tax)} · 지방 ${won(x.local_tax)}${x.paid_on ? ` · ${md(x.paid_on)} 지급` : ''}${x.memo ? ` · ${esc(x.memo)}` : ''}</div></div>
-      <div class="r"><span class="time">실지급</span><b class="num">${won(x.gross - x.income_tax - x.local_tax)}</b></div>
+        <div class="d">지급 ${won(x.gross)} · 소득세 ${won(x.income_tax)} · 지방 ${won(x.local_tax)}${insSum(x) ? ` · 4대보험 ${won(insSum(x))}` : ''}${x.paid_on ? ` · ${md(x.paid_on)} 지급` : ''}${x.memo ? ` · ${esc(x.memo)}` : ''}</div></div>
+      <div class="r"><span class="time">실지급</span><b class="num">${won(payNet(x))}</b>${x.kind === 'wage' ? `<button class="btn sm" data-pay-slip="${x.id}">${ic('doc')}급여명세서</button>` : ''}</div>
     </div>`).join('')}</div></section>
   <div class="row-btns" style="margin:12px 0">${filed ? `<span class="chip good">서류 목록에 신고가 들어 있어요 (${md(filed.due)} 마감)</span>` : `<button class="btn sm" data-act="payFile">${ic('doc')}신고할 서류로 넣기 (${md(due)} 마감)</button>`}<a class="btn sm" href="https://hometax.go.kr" target="_blank" rel="noopener">홈택스 ${ic('ext')}</a></div>`
   : `<section class="card empty"><span class="tile-ic">${ic('calc')}</span><h2>${monthLabel(m)} 지급이 없어요</h2><p class="muted">"지급 넣기"로 강사 이름 · 구분 · 지급액을 넣으면 세금 · 실지급액이 바로 계산돼요.${last.length ? ' 지난달과 같다면 "지난달 불러오기"를 누르세요.' : ''}</p></section>`}
-  <p class="muted small">프리랜서 강사(사업소득)는 3.3%, 일용직은 하루 15만 원을 뺀 금액의 2.7%(하루 세액 1,000원 미만은 안 걷어요)예요. 근로계약 강사는 국세청 간이세액표의 소득세를 넣으면 지방소득세(10%)는 저절로 계산해요. 세액은 참고용이에요.</p>`;
+  <p class="muted small">프리랜서 강사(사업소득)는 3.3%, 일용직은 하루 15만 원을 뺀 금액의 2.7%(하루 세액 1,000원 미만은 안 걷어요)예요. 근로계약 강사는 국세청 간이세액표(2026.3.1 시행)로 가족 수 · 자녀 수에 맞는 소득세와 4대보험(2026년 요율) 본인 부담을 저절로 빼고, "급여명세서"도 뽑아요. 세액 · 보험료는 참고용이고, 4대보험은 공단 고지서 금액이 기준이에요.</p>`;
 }
 function payrollDialog(x) {
   const d = dialogEl(), names = [...new Set([...REAL.members.filter(m => m.role === 'teacher').map(m => m.name), ...REAL.payroll.map(p => p.person_name)])].filter(Boolean).slice(0, 10);
@@ -2751,7 +2760,14 @@ function payrollDialog(x) {
     <div class="f">구분<div class="pick-chips">${Object.entries(PAY_KINDS).map(([k, l]) => `<label><input type="radio" name="kind" value="${k}" ${(x ? x.kind : 'freelance') === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div>
     <div class="two"><label class="f">지급액 (세금 떼기 전) *<span class="won-wrap"><input name="gross" class="won-in" inputmode="numeric" value="${x ? comma(x.gross) : ''}" placeholder="예: 1,800,000"><i>원</i></span></label>
       <label class="f" data-pk="daily">근무일 수<input name="days" type="number" min="1" max="31" value="${x && x.days || ''}" placeholder="예: 8"></label>
-      <label class="f" data-pk="manual">소득세 (간이세액표 · 직접)<span class="won-wrap"><input name="manual" class="won-in" inputmode="numeric" value="${x ? comma(x.income_tax) : ''}" placeholder="예: 19,520"><i>원</i></span></label></div>
+      <label class="f" data-pk="manual">소득세 (직접)<span class="won-wrap"><input name="manual" class="won-in" inputmode="numeric" value="${x ? comma(x.income_tax) : ''}" placeholder="예: 19,520"><i>원</i></span></label></div>
+    <div class="pay-wage" data-pk="wage">
+      <div class="two"><label class="f">비과세 (식대 등)<span class="won-wrap"><input name="nontax" class="won-in" inputmode="numeric" value="${x && x.nontax ? comma(x.nontax) : ''}" placeholder="예: 200,000"><i>원</i></span><small class="muted">식대는 한 달 20만 원까지 비과세예요</small></label>
+        <label class="f">공제대상 가족 수 (본인 포함)<input name="family" type="number" min="1" max="20" value="${x && x.family || 1}"><small class="muted">본인 · 배우자 · 부양가족을 모두 센 수 (강사님께 여쭤봐요)</small></label></div>
+      <div class="two"><label class="f">그중 8~20세 자녀 수<input name="kids" type="number" min="0" max="20" value="${x && x.kids || 0}"></label>
+        <div class="f">원천징수 비율<div class="pick-chips">${[80, 100, 120].map(v => `<label><input type="radio" name="pct" value="${v}" ${(x && x.tax_pct || 100) === v ? 'checked' : ''}><span>${v}%</span></label>`).join('')}</div><small class="muted">강사님이 고르지 않았으면 100%</small></div></div>
+      <div class="f">4대보험 (본인 부담 빼기)<div class="pick-chips">${[['np', '국민연금'], ['hi', '건강 · 장기요양'], ['ei', '고용보험']].map(([k, l]) => `<label><input type="checkbox" name="ins_${k}" ${!x || !x.ins || !(x.kind === 'wage' && Object.keys(x.ins).length) || +x.ins[k] > 0 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><small class="muted">한 달 60시간 미만 짧은 근로는 국민연금 · 건강보험이 빠질 수 있어요</small></div>
+    </div>
     <div class="pay-calc" id="payCalc"></div>
     <div class="two"><label class="f">지급일<input name="paid_on" type="date" value="${x ? x.paid_on || '' : (MONTH === TODAY.slice(0, 7) ? TODAY : monthEnd(MONTH))}"></label><label class="f">메모<input name="memo" maxlength="300" value="${esc(x && x.memo || '')}" placeholder="예: 10월 수업 32시간"></label></div>
     ${x && x.expense_id ? '<p class="muted small" style="margin:0">재정 지출(강사 급여)에도 같이 고쳐져요.</p>' : `<label class="chk-line"><input type="checkbox" name="exp" ${x ? '' : 'checked'}><span>재정 지출(강사 급여)에도 넣기</span></label>`}
@@ -2760,12 +2776,14 @@ function payrollDialog(x) {
   </form>`;
   d.showModal();
   const f = $('#payForm'), el = f.elements, fail = t => { const m = $('#dlgMsg'); m.textContent = t; m.hidden = false; };
-  const val = () => { const k = el.kind.value; return { k, gross: numOf(el.gross.value) || 0, days: +el.days.value || 0, manual: numOf(el.manual.value) || 0 }; };
+  const val = () => { const k = el.kind.value; return { k, gross: numOf(el.gross.value) || 0, days: +el.days.value || 0, manual: numOf(el.manual.value) || 0,
+    o: { nontax: numOf(el.nontax.value) || 0, family: Math.max(1, +el.family.value || 1), kids: Math.max(0, +el.kids.value || 0), pct: +(f.querySelector('[name=pct]:checked') || {}).value || 100, ins: { np: el.ins_np.checked, hi: el.ins_hi.checked, ei: el.ins_ei.checked } } }; };
   const show = () => {
-    const v = val(), c = calcTax(v.k, v.gross, v.days, v.manual);
+    const v = val(), c = calcTax(v.k, v.gross, v.days, v.manual, v.o);
     f.querySelector('[data-pk=daily]').hidden = v.k !== 'daily';
-    f.querySelector('[data-pk=manual]').hidden = !(v.k === 'wage' || v.k === 'other');
-    $('#payCalc').innerHTML = `<div><span>소득세</span><b>${won(c.income_tax)}</b></div><div><span>지방소득세</span><b>${won(c.local_tax)}</b></div><div><span>원천징수 합계</span><b>${won(c.income_tax + c.local_tax)}</b></div><div class="net"><span>실지급액</span><b>${won(c.net)}</b></div>`;
+    f.querySelector('[data-pk=manual]').hidden = v.k !== 'other';
+    f.querySelector('[data-pk=wage]').hidden = v.k !== 'wage';
+    $('#payCalc').innerHTML = `<div><span>소득세</span><b>${won(c.income_tax)}</b></div><div><span>지방소득세</span><b>${won(c.local_tax)}</b></div>${c.ins ? Object.entries(INS_NAME).map(([k, n]) => `<div><span>${n}</span><b>${won(c.ins.me[k])}</b></div>`).join('') : `<div><span>원천징수 합계</span><b>${won(c.income_tax + c.local_tax)}</b></div>`}<div class="net"><span>실지급액</span><b>${won(c.net)}</b></div>${c.ins ? `<div class="biz"><span>학원 부담 4대보험 (참고)</span><b>${won(c.ins.bizTotal)}</b></div>` : ''}`;
   };
   f.querySelectorAll('input').forEach(i => i.addEventListener('input', show));
   f.querySelectorAll('[name=kind]').forEach(r => r.onchange = show);
@@ -2778,8 +2796,11 @@ function payrollDialog(x) {
     if (!name) return fail('강사 이름을 적어 주세요.');
     if (!(v.gross > 0)) return fail('지급액을 넣어 주세요.');
     if (v.k === 'daily' && !(v.days >= 1)) return fail('일용직은 근무일 수를 넣어 주세요.');
-    const c = calcTax(v.k, v.gross, v.days, v.manual);
-    const row = { person_name: name, kind: v.k, days: v.k === 'daily' ? v.days : null, gross: Math.round(v.gross), income_tax: c.income_tax, local_tax: c.local_tax, paid_on: el.paid_on.value || null, memo: el.memo.value.trim() || null };
+    if (v.k === 'wage' && v.o.nontax > v.gross) return fail('비과세는 지급액보다 클 수 없어요.');
+    if (v.k === 'wage' && v.o.kids > v.o.family) return fail('자녀 수는 가족 수(본인 포함)보다 클 수 없어요.');
+    const c = calcTax(v.k, v.gross, v.days, v.manual, v.o), w = v.k === 'wage';
+    const row = { person_name: name, kind: v.k, days: v.k === 'daily' ? v.days : null, gross: Math.round(v.gross), income_tax: c.income_tax, local_tax: c.local_tax, paid_on: el.paid_on.value || null, memo: el.memo.value.trim() || null,
+      nontax: w ? Math.round(v.o.nontax) : 0, family: w ? v.o.family : 1, kids: w ? Math.min(v.o.kids, v.o.family) : 0, tax_pct: w ? v.o.pct : 100, ins: w && c.ins ? c.ins.me : {} };
     let expense_id = x ? x.expense_id : null;
     if (expense_id) await SB.from('expenses').update({ amount: row.gross, day: row.paid_on || monthEnd(MONTH), memo: `${name} ${PAY_KINDS[v.k]}` }).eq('id', expense_id);
     else if (el.exp && el.exp.checked) {
@@ -2799,11 +2820,34 @@ function payrollDialog(x) {
     d.close(); await Promise.all([loadPayroll(), loadExpenses()]); render(); toast('지웠어요');
   };
 }
+/* 급여명세서 (근로기준법 임금명세서): 지급 · 공제 항목 · 계산 방법 · 실지급액. 인쇄 · PDF */
+function paySlip(x) {
+  if (!x) return;
+  const w = window.open('', '_blank', 'width=560,height=820');
+  if (!w) { toast('팝업이 막혀 있어요. 팝업을 허용해 주세요'); return; }
+  const ins = x.ins || {}, taxable = x.gross - (x.nontax || 0), ded = x.income_tax + x.local_tax + insSum(x);
+  const r = (l, v, sub = '') => `<tr><td>${l}${sub ? `<br><small>${sub}</small>` : ''}</td><td class="n">${won(v)}</td></tr>`;
+  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>급여명세서 ${esc(x.person_name)} ${esc(x.month)}</title>
+  <style>body{font-family:Pretendard,system-ui,sans-serif;color:#111;margin:0;padding:32px}h1{font-size:22px;margin:0 0 4px;text-align:center;letter-spacing:.2em}.c{text-align:center;color:#555;font-size:13px;margin:0 0 18px}
+  h2{font-size:15px;margin:18px 0 6px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid #ddd;padding:8px 4px;text-align:left}td.n{text-align:right}small{color:#666;font-size:12px}tfoot td{font-weight:700;border-top:2px solid #111;border-bottom:0}
+  .info div{display:flex;justify-content:space-between;font-size:14px;padding:3px 0}.net{margin-top:16px;padding:14px;border:2px solid #111;border-radius:10px;display:flex;justify-content:space-between;font-size:17px;font-weight:700}.note{font-size:12px;color:#666;margin-top:14px;line-height:1.6}.btn{margin-top:20px;width:100%;padding:12px;font-size:15px;border:0;border-radius:10px;background:#3a46e8;color:#fff}@media print{.btn{display:none}body{padding:0}}</style></head><body>
+  <h1>급 여 명 세 서</h1><p class="c">${esc(REAL.academy.name)} · ${+x.month.slice(0, 4)}년 ${+x.month.slice(5)}월분</p>
+  <div class="info"><div><span>이름</span><b>${esc(x.person_name)}</b></div><div><span>지급일</span><b>${x.paid_on || '-'}</b></div><div><span>공제대상 가족</span><b>${x.family || 1}명${x.kids ? ` (8~20세 자녀 ${x.kids}명)` : ''} · 원천징수 ${x.tax_pct || 100}%</b></div></div>
+  <h2>지급 내역</h2><table><tbody>${r('과세 급여', taxable)}${x.nontax ? r('비과세 (식대 등)', x.nontax) : ''}</tbody><tfoot><tr><td>지급 합계</td><td class="n">${won(x.gross)}</td></tr></tfoot></table>
+  <h2>공제 내역</h2><table><tbody>${r('소득세', x.income_tax, '근로소득 간이세액표(2026.3.1) · 과세 급여와 가족 수 기준')}${r('지방소득세', x.local_tax, '소득세의 10%')}${Object.entries(INS_NAME).map(([k, n]) => +ins[k] ? r(n, +ins[k], { np: '기준소득월액 × 4.75%', hi: '과세 급여 × 3.595%', ltc: '건강보험료 × 13.14%', ei: '과세 급여 × 0.9%' }[k]) : '').join('')}</tbody><tfoot><tr><td>공제 합계</td><td class="n">${won(ded)}</td></tr></tfoot></table>
+  <div class="net"><span>실지급액</span><span>${won(x.gross - ded)}</span></div>
+  ${x.memo ? `<p class="note">메모: ${esc(x.memo)}</p>` : ''}
+  <p class="note">4대보험은 2026년 요율로 계산한 참고 금액이에요. 실제 금액은 공단 고지서 기준이고, 차이는 연말 · 다음 달에 정산돼요.</p>
+  <button class="btn" onclick="print()">인쇄 · PDF로 저장</button></body></html>`);
+  w.document.close();
+}
 async function payrollCopy() {
   const have = new Set(payOf(MONTH).map(x => x.person_name));
   const rows = payOf(shiftMonth(MONTH, -1)).filter(x => !have.has(x.person_name)).map(x => {
-    const c = calcTax(x.kind, x.gross, x.days, x.income_tax);
-    return { academy_id: REAL.academy.id, month: MONTH, person_name: x.person_name, kind: x.kind, days: x.days, gross: x.gross, income_tax: c.income_tax, local_tax: c.local_tax, paid_on: null, memo: x.memo };
+    const w = x.kind === 'wage', ins = x.ins || {}, o = w ? { nontax: x.nontax || 0, family: x.family || 1, kids: x.kids || 0, pct: x.tax_pct || 100, ins: { np: !Object.keys(ins).length || +ins.np > 0, hi: !Object.keys(ins).length || +ins.hi > 0, ei: !Object.keys(ins).length || +ins.ei > 0 } } : null;
+    const c = calcTax(x.kind, x.gross, x.days, x.income_tax, o);
+    return { academy_id: REAL.academy.id, month: MONTH, person_name: x.person_name, kind: x.kind, days: x.days, gross: x.gross, income_tax: c.income_tax, local_tax: c.local_tax, paid_on: null, memo: x.memo,
+      ...(w ? { nontax: o.nontax, family: o.family, kids: o.kids, tax_pct: o.pct, ins: c.ins ? c.ins.me : {} } : {}) };
   });
   if (!rows.length) { toast('불러올 사람이 없어요'); return; }
   const { error } = await SB.from('payroll').insert(rows);
@@ -9429,7 +9473,8 @@ function bind() {
   on('[data-add-sug]', b => addSuggestions([b.dataset.addSug]));
   on('[data-act="addAllSug"]', () => addSuggestions(paperSuggestions().map(x => x[0])));
   on('[data-act="payAdd"]', () => payrollDialog(null));
-  on('[data-pay-edit]', b => payrollDialog(REAL.payroll.find(x => x.id === b.dataset.payEdit)));
+  on('[data-pay-edit]', (b, e) => { if (e && e.target.closest('[data-pay-slip]')) return; payrollDialog(REAL.payroll.find(x => x.id === b.dataset.payEdit)); });
+  on('[data-pay-slip]', (b, e) => { e.stopPropagation(); paySlip(REAL.payroll.find(x => x.id === b.dataset.paySlip)); });
   on('[data-act="payCopy"]', payrollCopy);
   on('[data-act="payFile"]', payrollFile);
   on('[data-act="payXlsx"]', () => { const { rows, file, widths } = payrollSheet(MONTH); sheetEditor('원천세 계산표', rows, file, widths, true); });
@@ -12629,7 +12674,7 @@ async function bulkPayDialog(opts) {
   let saved = [];
   if (REAL) { const { data } = await SB.from('payee_accounts').select('name, bank, account, holder').eq('academy_id', REAL.academy.id); saved = data || []; }
   const acc = n => saved.find(a => a.name === n) || {};
-  let rows = REAL ? payOf(m).map(x => ({ name: x.person_name, amount: x.gross - x.income_tax - x.local_tax, ...acc(x.person_name), memo: `${short}${+m.slice(5)}월급여` }))
+  let rows = REAL ? payOf(m).map(x => ({ name: x.person_name, amount: payNet(x), ...acc(x.person_name), memo: `${short}${+m.slice(5)}월급여` }))
     : [{ name: '김민지', bank: '신한', account: '110000000000', holder: '김민지', amount: 1740600, memo: `${short}${+m.slice(5)}월급여` }, { name: '이준호', bank: 'KB국민', account: '00000000000000', holder: '이준호', amount: 1257300, memo: `${short}${+m.slice(5)}월급여` }];
   if (apvRows) rows = apvRows.map(x => ({ name: x.requester_name || '', amount: x.amount || 0, ...acc(x.requester_name), memo: `${short}${x.kind === '선지급' ? '선지급' : '경비'}`.slice(0, 20), apv: x.id }));
   if (!rows.length) rows = [{ name: '', amount: '', memo: '' }];
