@@ -1919,3 +1919,5 @@ dialog:has(.bulk-dlg) { width: min(900px, calc(100vw - 32px)); }
 .mg-grp b { color: var(--muted); font-weight: 600; }
 .mg-tr.th + .mg-grp { padding-top: 8px; }
 .mg-f { margin: -4px 0 8px; }
+/* 원생 명단: 같은 이름(겹친 학생) 칩 — 누르면 그 이름만 */
+.dup-chip { cursor: pointer; border: 0; font: inherit; font-size: 12px; margin-left: 4px; }

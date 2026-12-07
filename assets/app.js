@@ -5690,7 +5690,7 @@ const DEMO_MY_CLASSES = ['초등 A반', '초등 B반']; // 예시 강사(김민�
 const demoMine = cls => ROLE !== 'teacher' || can('students') || DEMO_MY_CLASSES.includes(cls);
 // 원생 명단 찾기: 위쪽 검색에서 학생 · 반을 누르면 여기에 채워져요
 let STU_Q = '';
-const stuMatch = (q, ...f) => !q || f.some(x => String(x || '').includes(q));
+const stuMatch = (q, ...f) => { if (!q) return true; const k = String(q).replace(/\s+/g, '').toLowerCase(); return f.some(x => String(x || '').includes(q) || String(x || '').replace(/\s+/g, '').toLowerCase().includes(k)); }; // 띄어쓰기 · 대소문자 상관없이
 const stuFilterBar = (classes, n) => `
   <div class="stu-find"><span class="search-in">${ic('search')}<input id="stuQ" value="${esc(STU_Q)}" placeholder="이름 · 반 · 학부모 · 연락처로 찾기"></span>
     <div class="pick-chips">${['전체', ...classes].map(c => `<button type="button" class="${(c === '전체' ? !STU_Q : STU_Q === c) ? 'on' : ''}" data-stu-q="${c === '전체' ? '' : esc(c)}">${esc(c)}</button>`).join('')}</div>
@@ -5960,8 +5960,24 @@ function bindRosterQuick() {
     await loadStudents(); render(); toast(msg);
   };
   on('[data-stu-quit]', b => { const s = REAL.allStudents.find(x => x.id === b.dataset.stuQuit); if (s && confirm(`${s.name} 학생을 오늘부로 그만둠으로 바꿀까요?\n명단에는 "그만둠"으로 남고, 위 되돌리기로 살릴 수 있어요. 날짜를 정하려면 "원생 정리"를 써 주세요.`)) setSt(s.id, { status: 'left', left_on: TODAY }, `${s.name} 학생을 그만둠으로 바꿨어요`); });
+  on('[data-stu-del]', async b => {
+    const s = REAL.allStudents.find(x => x.id === b.dataset.stuDel); if (!s) return;
+    const twin = dupOf(s);
+    const msg = `${s.name} 학생을 명단에서 지울까요?\n\n` + (twin.length ? `같은 이름 학생이 ${twin.length + 1}명 있어요. 잘못 넣어 겹친 쪽을 지워 주세요(반 · 연락처 · 등록일로 구분).\n` : '')
+      + `이 학생의 출결 · 할 일 · 특이사항 · 리포트도 같이 지워지고, 청구서는 이름만 남아요.\n그만둔 학생이라면 "그만두기"가 좋아요(기록이 남아요).\n\n잘못 지웠으면 화면 위 되돌리기(↶)로 모두 살릴 수 있어요.`;
+    if (!confirm(msg)) return;
+    b.disabled = true;
+    const { error } = await SB.from('students').delete().eq('id', s.id);
+    if (error) { b.disabled = false; return toast(dbErr(error)); }
+    await loadStudents(); render(); toast(`${s.name} 학생을 명단에서 지웠어요`);
+  });
+  on('[data-stu-dup]', b => { STU_Q = b.dataset.stuDup; STU_ST = 'all'; render(); });
   on('[data-stu-back]', b => { const s = REAL.allStudents.find(x => x.id === b.dataset.stuBack); if (s) setSt(s.id, { status: 'active', left_on: null }, `${s.name} 학생이 다시 다녀요`); });
 }
+/* 같은 이름(띄어쓰기 · 대소문자 빼고) 원생 — 잘못 넣어 겹친 학생 찾기 */
+const dupKey = n => String(n || '').replace(/\s+/g, '').toLowerCase();
+function dupOf(s) { const k = dupKey(s.name); return REAL.allStudents.filter(x => x.id !== s.id && dupKey(x.name) === k); }
+const dupChip = s => dupOf(s).length ? `<button type="button" class="chip warn dup-chip" data-stu-dup="${esc(s.name)}" title="같은 이름 학생 ${dupOf(s).length + 1}명 · 눌러서 함께 보기">같은 이름 ${dupOf(s).length + 1}명</button>` : '';
 function realStudentsPage() {
   const all = REAL.allStudents, inView = s => STU_ST === 'all' || (s.status || 'active') === STU_ST;
   const list = all.filter(s => inView(s) && stuMatch(STU_Q, s.name, s.class_name, s.parent_name, s.parent_phone, s.grade, s.memo)), canEdit = ROLE === 'owner' || ROLE === 'teacher', bill = can('billing');
@@ -5973,11 +5989,11 @@ function realStudentsPage() {
     ${canEdit ? stuAddRow() : ''}
     ${list.map(s => `
       <div class="tr sv ${(s.status || 'active') === 'left' ? 'gone' : ''}">
-        <span><a class="nm-link" href="#${stuPath()}/${s.id}"><b>${esc(s.name)}</b></a> <span class="muted small">${esc(s.grade || '')}</span>${stuStChip(s)}${noteChip(s.id)}${checkChip(s.id)}${canEdit ? by(s) : ''}</span>
+        <span><a class="nm-link" href="#${stuPath()}/${s.id}"><b>${esc(s.name)}</b></a> <span class="muted small">${esc(s.grade || '')}</span>${stuStChip(s)}${canEdit ? dupChip(s) : ''}${noteChip(s.id)}${checkChip(s.id)}${canEdit ? by(s) : ''}</span>
         <span>${canEdit ? inl(s, 'class_name', s.class_name) : esc(s.class_name || '-')}${planOf(s) ? `<span class="d small" style="display:block;margin-top:2px">${esc(planLabel(planOf(s)))}</span>` : ''}</span>
         <span>${famOn() ? (canEdit ? `${inl(s, 'parent_name', s.parent_name)} ${inl(s, 'parent_phone', s.parent_phone, true)}` : `${esc(s.parent_name || '-')} <span class="muted small">${telLink(s.parent_phone)}</span>`) : canEdit ? inl(s, s.phone || !s.parent_phone ? 'phone' : 'parent_phone', s.phone || s.parent_phone, true) : telLink(s.phone || s.parent_phone) || '-'}${canEdit && appOn() ? appLinked(s.id) : ''}</span>
         ${bill ? feeCell(s) : `<span class="muted small">${esc(s.memo || '')}</span>`}
-        <span class="btns">${canEdit && appOn() ? `<button class="btn sm" data-link-student="${s.id}">앱 연결</button>` : ''}<button class="btn sm" data-edit-student="${s.id}">수정</button>${canEdit ? ((s.status || 'active') === 'active' ? `<button class="btn sm ghost" data-stu-quit="${s.id}" title="오늘부로 그만둠 · 명단에는 남아요">그만두기</button>` : `<button class="btn sm ghost" data-stu-back="${s.id}">다시 다니기</button>`) : ''}</span>
+        <span class="btns">${canEdit && appOn() ? `<button class="btn sm" data-link-student="${s.id}">앱 연결</button>` : ''}<button class="btn sm" data-edit-student="${s.id}">수정</button>${canEdit ? ((s.status || 'active') === 'active' ? `<button class="btn sm ghost" data-stu-quit="${s.id}" title="오늘부로 그만둠 · 명단에는 남아요">그만두기</button>` : `<button class="btn sm ghost" data-stu-back="${s.id}">다시 다니기</button>`) + `<button class="btn sm ghost danger" data-stu-del="${s.id}" title="잘못 넣었거나 겹친 학생 지우기 · 되돌리기로 살릴 수 있어요">삭제</button>` : ''}</span>
       </div>`).join('')}
   </div></section>` : all.length ? stuFilterBar(allClassNames(), 0) + `<section class="card empty"><h2>찾는 학생이 없어요</h2><p class="muted">다른 이름이나 반으로 찾아보세요.</p></section>`
   : `
@@ -6339,7 +6355,7 @@ function formDialog({ title, table, fields: all, row, extra = {}, okText, label,
 // 원생 추가·수정
 function studentDialog(s) {
   formDialog({
-    title: s ? '원생 정보 고치기' : '원생 추가', table: 'students', row: s, after: loadStudents, noDelete: !can('students'),
+    title: s ? '원생 정보 고치기' : '원생 추가', table: 'students', row: s, after: loadStudents, noDelete: !(ROLE === 'owner' || ROLE === 'teacher'),
     label: r => `${r.name} 학생을`, doneText: ROLE === 'teacher' ? '원생을 추가했어요 · 원장님 명단에도 바로 보여요' : undefined,
     fields: [
       ['name', '이름', { required: true, max: 50, half: true }],
