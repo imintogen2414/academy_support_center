@@ -12037,7 +12037,7 @@ function taxWht(s) {
   ${dl.length ? `<section class="card"><div class="card-head"><h2>④ 일용근로소득 지급명세서</h2><span class="sub">${md(taxInfo(`daily:${m}`).due)}까지</span></div>
     <div class="tx-form"><div class="tx-r tx-h"><span>이름</span><span>근무일</span><span>지급액</span><span>소득세</span></div>
       ${dl.map(x => `<div class="tx-r"><span>${esc(x.person_name)}</span><span class="num">${x.days || ''}</span>${txNum(x.gross, '지급액')}${txNum(x.income_tax, '소득세')}</div>`).join('')}</div>
-    <div class="row-btns" style="margin-top:12px">${taxDoneBtn(`daily:${m}`, s.done(`daily:${m}`, taxInfo(`daily:${m}`).due))}</div></section>` : ''}`;
+    <div class="row-btns" style="margin-top:12px">${ROLE === 'owner' || can('payroll') || can('finance') ? `<button class="btn sm primary" data-act="dailyFile">${ic('download')}홈택스 제출 파일 받기</button>` : ''}${taxDoneBtn(`daily:${m}`, s.done(`daily:${m}`, taxInfo(`daily:${m}`).due))}</div></section>` : ''}`;
 }
 /* 원천세 홈택스 신고 파일 (assets/whtfile.js가 국세청 형식대로 만들어요)
    사업장 정보(사업자번호 · 홈택스 아이디 · 상호 · 대표자 · 주소 · 전화 · 이메일)는 이 기기 localStorage asc-wht-학원에 기억해요. 개인 주민번호는 이 신고서에 없어요. */
@@ -12098,6 +12098,53 @@ function whtFileDialog(m) {
 const ymdc = s => String(s).replace(/\D/g, '').slice(0, 8);
 /* 간이지급명세서(거주자의 사업소득) 홈택스 제출 파일 — 프리랜서 강사마다 이름 · 주민번호 · 지급액 (소득세 3% · 지방소득세는 파일이 다시 계산)
    주민등록번호는 저장하지 않아요(서버 · 이 기기 모두) — 파일을 받을 때 그 자리에서만 넣어요. 세무서 코드 · 담당자는 사업장 정보와 함께 이 기기에 기억. */
+/* 일용근로소득 지급명세서 홈택스 제출 파일 — 일용직 강사마다 주민번호 · 근무일수 · 마지막 근무일 (근무 달 = 지급 달)
+   대표자 · 강사 주민등록번호는 저장하지 않아요. 세무서 코드 · 담당자는 asc-wht-학원에 기억. */
+function dailyFileDialog(m) {
+  const s = taxSrc(), dl = s.payIn(m).filter(x => x.kind === 'daily'), info = { who: '3', dept: '행정', staff: ROLE === 'owner' ? ME.name : '', ...whtInfo() };
+  const due = taxInfo(`daily:${m}`).due, end = +monthEnd(m).slice(8);
+  const d = dialogEl();
+  const f = (k, label, ph, extra = '') => `<label class="f">${label}<input name="${k}" value="${esc(info[k] || '')}" placeholder="${ph}" ${extra}></label>`;
+  d.innerHTML = `<form method="dialog" class="dlg wide" id="dfForm" novalidate autocomplete="off">
+    <h2>${+m.slice(5)}월 지급분 일용근로소득 지급명세서</h2>
+    <p class="muted small" style="margin:-6px 0 0">일용직 강사에게 준 돈을 홈택스에 내는 파일이에요 · ${md(due)}까지 ${ddChip(due)}</p>
+    <div class="grid2 even">${f('bizno', '사업자등록번호 *', '123-45-67890', 'inputmode="numeric" maxlength="12"')}${f('hometaxId', '홈택스 아이디 *', '홈택스에 로그인하는 아이디', 'maxlength="20"')}</div>
+    <div class="grid2 even">${f('name', '상호 (학원 이름) *', '하늘영어학원', 'maxlength="20"')}${f('office', '관할 세무서 코드 *', '숫자 3자리', 'inputmode="numeric" maxlength="3"')}</div>
+    <div class="grid2 even">${f('ceo', '대표자 이름 *', '홍길동', 'maxlength="15"')}<label class="f">대표자 주민등록번호 (선택 · 저장 안 함)<input name="ceoRrn" inputmode="numeric" maxlength="14" placeholder="비워 둬도 돼요" autocomplete="off"></label></div>
+    <div class="grid2 even"><label class="f">제출자<select name="who"><option value="3" ${info.who !== '2' ? 'selected' : ''}>개인 사업자</option><option value="2" ${info.who === '2' ? 'selected' : ''}>법인</option></select></label>${f('dept', '담당 부서 *', '행정', 'maxlength="15"')}</div>
+    <div class="grid2 even">${f('staff', '담당자 이름 *', '홍길동', 'maxlength="15"')}${f('tel', '담당자 전화 *', '031-123-4567', 'type="tel" maxlength="15"')}</div>
+    <h3 class="note-h">강사마다 (${+m.slice(5)}월에 일한 것)</h3>
+    <div class="sf-list">${dl.map((x, i) => `<div class="sf-row df-row" data-i="${i}">
+      <div class="sf-who"><b>${esc(x.person_name)}</b><span class="muted small">지급 ${won(x.gross)} · 소득세 ${won(x.income_tax < 1000 ? 0 : x.income_tax)} · 지방 ${won(x.income_tax < 1000 ? 0 : x.local_tax)}</span></div>
+      <input name="rrn" inputmode="numeric" maxlength="14" placeholder="주민등록번호 13자리" autocomplete="off" aria-label="${esc(x.person_name)} 주민등록번호">
+      <label class="df-n">일한 날<input name="days" type="number" min="1" max="${end}" value="${x.days || ''}" inputmode="numeric"></label>
+      <label class="df-n">마지막 날<input name="last" type="number" min="1" max="${end}" placeholder="${end}" inputmode="numeric"></label>
+      <label class="chk-line"><input type="checkbox" name="foreign"><span>외국인</span></label></div>`).join('') || '<p class="muted">이 달에 일용직으로 준 돈이 없어요.</p>'}</div>
+    <p class="muted small tx-file-note">${ic('shield')}<span>주민등록번호는 어디에도 저장하지 않아요. 파일을 받을 때만 쓰고 창을 닫으면 사라져요. "마지막 날"은 그 달 마지막으로 일한 날짜(예: 28)예요.</span></p>
+    <ol class="tx-steps small"><li>파일을 받아요 (이름: I + 사업자번호, 예: I1234567.890)</li><li>홈택스 → 지급명세서 · 자료제출 → 일용근로소득 지급명세서 → <b>변환제출</b>에서 파일을 골라요 (메뉴 이름은 조금 다를 수 있어요)</li><li>검증이 끝나면 <b>제출</b>을 눌러요</li></ol>
+    <p class="msg" id="dlgMsg" hidden></p>
+    <div class="acts"><span style="flex:1"></span><button type="button" class="btn" id="dlgCancel">닫기</button><button class="btn primary" ${dl.length ? '' : 'disabled'}>${ic('download')}제출 파일 받기</button></div>
+  </form>`;
+  if (!d.open) d.showModal();
+  const wipe = () => d.querySelectorAll('[name=rrn], [name=ceoRrn]').forEach(i => { i.value = ''; });
+  const fail = t => { const e = $('#dlgMsg'); e.innerHTML = t; e.hidden = false; e.scrollIntoView({ block: 'nearest' }); };
+  $('#dlgCancel').onclick = () => { wipe(); d.close(); };
+  d.querySelectorAll('[name=rrn], [name=ceoRrn]').forEach(i => i.oninput = () => { const v = i.value.replace(/\D/g, '').slice(0, 13); i.value = v.length > 6 ? `${v.slice(0, 6)}-${v.slice(6)}` : v; });
+  $('#dfForm').onsubmit = async e => {
+    e.preventDefault();
+    try { await loadEuckr(); } catch (er) { return fail('한글 코드 표를 불러오지 못했어요. 새로 고친 뒤 다시 해 주세요.'); }
+    const keep = ['bizno', 'hometaxId', 'name', 'office', 'who', 'ceo', 'dept', 'staff', 'tel'];
+    const v = Object.fromEntries(keep.map(k => [k, d.querySelector(`[name=${k}]`).value.trim()]));
+    const people = [...d.querySelectorAll('.df-row')].map(r => { const x = dl[+r.dataset.i], q = n => r.querySelector(`[name=${n}]`); return { name: x.person_name, gross: x.gross, tax: x.income_tax, local: x.local_tax, rrn: q('rrn').value, days: q('days').value, last: q('last').value, foreign: q('foreign').checked }; });
+    const r = window.WHT_FILE.buildDaily({ ...v, ceoRrn: d.querySelector('[name=ceoRrn]').value, email: info.email, bizTel: info.tel }, people, { month: m, today: TODAY });
+    if (r.errs) return fail(r.errs.map(esc).join('<br>'));
+    if (r.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${r.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요?`)) return;
+    try { localStorage.setItem(whtKey(), JSON.stringify({ ...whtInfo(), ...v })); } catch (er) { /* 이번만 */ }
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([r.bytes], { type: 'application/octet-stream' })), download: r.name });
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    wipe(); d.close(); toast(`${r.name} 파일을 받았어요 · ${r.people.length}명 ${won(r.total)} · 홈택스 일용근로소득 지급명세서 "변환제출"에 올려 주세요`);
+  };
+}
 function simpleFileDialog(m) {
   const s = taxSrc(), fl = s.payIn(m).filter(x => (x.kind || 'freelance') === 'freelance'), info = { who: '3', dept: '행정', staff: ROLE === 'owner' ? ME.name : '', ...whtInfo() };
   const due = taxInfo(`simple:${m}`).due, jobs = Object.entries(window.WHT_FILE.SIMPLE_JOBS);
@@ -12292,6 +12339,7 @@ function bindTax() {
   on('[data-tax-bizdoc]', b => makePaperDoc('biz', +b.dataset.taxBizdoc));
   on('[data-act="whtFile"]', () => whtFileDialog(TAX_M));
   on('[data-act="simpleFile"]', () => simpleFileDialog(TAX_M));
+  on('[data-act="dailyFile"]', () => dailyFileDialog(TAX_M));
   on('[data-act="taxDed"]', b => taxDedDialog(+b.dataset.year));
 }
 

@@ -1653,7 +1653,10 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .sf-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto auto; gap: 8px; align-items: center; background: var(--sunk); border-radius: 12px; padding: 10px 12px; }
 .sf-who { display: grid; min-width: 0; }
 .sf-row input, .sf-row select { min-width: 0; }
-@media (max-width: 640px) { .sf-row { grid-template-columns: minmax(0, 1fr) auto; } .sf-who, .sf-row [name=rrn] { grid-column: 1 / -1; } }
+.df-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 84px 84px auto; }
+.df-n { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.df-n input { width: 100%; }
+@media (max-width: 640px) { .sf-row, .df-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sf-who, .sf-row [name=rrn] { grid-column: 1 / -1; } }
 @media (max-width: 640px) {
   .tx-r { grid-template-columns: minmax(0, 1fr) auto; }
   .tx-r > span:first-child { grid-column: 1 / -1; }
