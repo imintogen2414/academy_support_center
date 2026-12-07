@@ -104,5 +104,45 @@
     let p = 0; for (const l of L) { bytes.set(l, p); p += l.length; bytes[p++] = 13; bytes[p++] = 10; }
     return { name: `${today}${FORM}.${detail}`, bytes, lines: lines23, total: all, submit, detail, bad };
   }
-  root.WHT_FILE = { build, encode, SUB };
+  /* 간이지급명세서(거주자의 사업소득) — 국세청 전산매체 제출요령(2024년 2월 제출분부터 적용)
+     A 제출자(170) → B 지급자 집계(170) → C 소득자(170) × 사람 수. 자료구분 50, 세율 3%, 파일 이름 SF + 사업자번호 앞 7자리 + . + 뒤 3자리.
+     info: { bizno, hometaxId, name, office 세무서코드 3자리, who 제출자 구분(2 법인 · 3 개인), dept 담당 부서, staff 담당자, tel 담당자 전화 }
+     people: [{ name, rrn 주민번호 13자리, foreign, job 업종코드, gross 지급액 }] — 소득세 = 지급액 3%(10원 미만 버림), 지방소득세 = 소득세 10%(10원 미만 버림)
+     opt: { month 'YYYY-MM' 지급 달(귀속 달도 같게), today 'YYYY-MM-DD' } */
+  const SIMPLE_JOBS = { '940903': '학원강사', '940925': '방과후강사', '940920': '학습지방문강사', '940921': '교육교구방문강사', '940909': '기타자영업' };
+  const cut10 = n => Math.floor(Math.max(0, n) / 10) * 10;
+  function buildSimple(info, people, opt) {
+    const bad = [], errs = [];
+    const bizno = String(info.bizno || '').replace(/\D/g, ''), hid = String(info.hometaxId || '').trim(), office = String(info.office || '').replace(/\D/g, '');
+    if (bizno.length !== 10) errs.push('사업자등록번호 10자리를 넣어 주세요.');
+    if (!hid) errs.push('홈택스 아이디를 넣어 주세요.');
+    else if (!/^[\x21-\x7e]{1,20}$/.test(hid)) errs.push('홈택스 아이디는 영문 · 숫자 20자까지예요.');
+    if (office.length !== 3) errs.push('관할 세무서 코드 3자리를 넣어 주세요.');
+    if (!String(info.name || '').trim()) errs.push('상호(학원 이름)를 넣어 주세요.');
+    for (const [k, t] of [['dept', '담당 부서를'], ['staff', '담당자 이름을'], ['tel', '담당자 전화를']]) if (!String(info[k] || '').trim()) errs.push(`${t} 넣어 주세요.`);
+    const list = (people || []).map(p => {
+      const gross = Math.round(+p.gross || 0), tax = cut10(gross * 0.03), local = cut10(tax * 0.1);
+      return { name: String(p.name || '').replace(/\s+/g, ''), rrn: String(p.rrn || '').replace(/\D/g, ''), foreign: !!p.foreign, job: SIMPLE_JOBS[p.job] ? p.job : '940903', gross, tax, local };
+    });
+    if (!list.length) errs.push('이 달에 프리랜서(사업소득)로 준 돈이 없어요.');
+    for (const p of list) {
+      if (!p.name) errs.push('이름이 빈 강사가 있어요.');
+      if (p.rrn.length !== 13) errs.push(`${p.name || '강사'}: 주민등록번호 13자리를 넣어 주세요.`);
+      if (p.gross <= 0) errs.push(`${p.name}: 지급액이 없어요.`);
+    }
+    if (errs.length) return { errs };
+    const month = String(opt.month).replace(/\D/g, '').slice(0, 6), yy = month.slice(0, 4), mm = month.slice(4, 6), today = String(opt.today).replace(/\D/g, '').slice(0, 8);
+    const total = list.reduce((a, p) => a + p.gross, 0);
+    const L = [];
+    L.push(rec([chr('A', 1), num(50, 2), chr(office, 3), chr(today, 8), num(info.who === '2' ? 2 : 3, 1), chr('', 6), chr(hid, 20), chr('9000', 4), chr(bizno, 10),
+      chr(info.name, 30, bad), chr(info.dept, 30, bad), chr(info.staff, 30, bad), chr(info.tel, 15, bad), num(1, 5), chr('', 5)], 170));
+    L.push(rec([chr('B', 1), num(50, 2), chr(office, 3), num(1, 6), chr(info.name, 40, bad), chr('', 30), chr(bizno, 10), chr('', 13),
+      num(yy, 4), num(+mm <= 6 ? 1 : 2, 1), num(list.length, 10), num(total, 13), num(mm, 2), chr('', 35)], 170));
+    list.forEach((p, i) => L.push(rec([chr('C', 1), num(50, 2), chr(office, 3), num(i + 1, 7), chr(bizno, 10), chr(p.job, 6), chr(p.name, 30, bad), chr(p.rrn, 13),
+      chr(p.foreign ? '9' : '1', 1), chr('', 2), chr('', 4), chr(yy, 4), chr('', 4), num(p.gross, 13), num(3, 2), num(p.tax, 13), num(p.local, 13), num(mm, 2), chr('', 40)], 170)));
+    const bytes = new Uint8Array(L.length * 172);
+    let q = 0; for (const l of L) { bytes.set(l, q); q += l.length; bytes[q++] = 13; bytes[q++] = 10; }
+    return { name: `SF${bizno.slice(0, 7)}.${bizno.slice(7)}`, bytes, people: list, total, bad };
+  }
+  root.WHT_FILE = { build, buildSimple, encode, SUB, SIMPLE_JOBS };
 })(typeof window !== 'undefined' ? window : globalThis);
