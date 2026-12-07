@@ -12194,7 +12194,12 @@ function whtFileDialog(m) {
     if (r.errs) return fail(r.errs.map(esc).join('<br>'));
     if (r.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${r.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요? (상호 · 이름을 고쳐도 돼요)`)) return;
     try { localStorage.setItem(whtKey(), JSON.stringify(v)); } catch (er) { /* 이번만 */ }
-    fileReview(d, $('#whtForm'), [{ name: r.name, bytes: r.bytes, what: `${+m.slice(5)}월 지급분 원천세 이행상황신고서 · ${late ? '기한 후 신고 (끝 .03)' : '정기 신고 (끝 .01)'}` }], {
+    const paper = frPaper('원천징수이행상황신고서', `${ymFmt(m)} 귀속 · ${late ? '기한 후 신고' : '정기 신고'} · 매월`,
+      [['상호', v.name], ['사업자등록번호', bizFmt(v.bizno)], ['대표자', v.ceo], ['홈택스 아이디', v.hometaxId], ['귀속 · 지급 연월', ymFmt(m)], ['제출 연월', ymFmt(r.submit)], ['작성일', TODAY], ['전화', v.tel]],
+      [['코드'], ['소득 구분'], ['인원', 'n'], ['총지급액', 'n'], ['소득세', 'n'], ['납부할 소득세', 'n']],
+      r.lines.map(x => ({ tot: x.code === 'A99', v: [`<b>${x.code}</b>`, NAME[x.code] || '', comma(x.cnt), comma(x.gross), comma(x.tax), x.sub ? comma(x.pay) : ''] })),
+      `납부할 지방소득세(소득세의 10%) ${won(sum(p, x => x.local_tax))}는 위택스에서 따로 신고해요. 환급세액 조정 칸은 모두 0으로 들어가요.`);
+    fileReview(d, $('#whtForm'), [{ name: r.name, bytes: r.bytes, paper, what: `${+m.slice(5)}월 지급분 원천세 이행상황신고서 · ${late ? '기한 후 신고 (끝 .03)' : '정기 신고 (끝 .01)'}` }], {
       rec: { 21: '신고서 머리', 22: '환급 조정', 23: '원천징수 명세' }, steps: $('#whtForm ol.tx-steps') ? $('#whtForm ol.tx-steps').outerHTML : '',
       warn: late ? `${+m.slice(5)}월분 신고 기한(${md(due)})이 지나서 <b>기한 후 신고</b>(파일 끝 .03)로 만들었어요. 지난달 것을 내려던 거라면 창을 닫고 원천세 탭에서 달을 다시 골라 주세요.` : '',
       done: () => { d.close(); toast(`${r.name} 파일을 받았어요 · 홈택스 "파일 변환신고"에 올려 주세요${REAL ? '' : ' (예시 숫자예요)'}`); } });
@@ -12206,6 +12211,17 @@ const ymdc = s => String(s).replace(/\D/g, '').slice(0, 8);
    o = { rec: { 레코드: 이름 }, warn: 경고 html, steps: 올리는 법 html, rrns: 가릴 주민번호들, done: 받은 뒤 할 일 } */
 const FILE_ICON_NOTE = '받은 파일은 맥에서는 <b>?</b> 아이콘, 윈도우에서는 흰 종이 아이콘으로 보여요. 국세청이 정한 이름(끝이 .01 · .890 같은 숫자)이라 그런 거고 <b>정상</b>이에요. 파일을 열거나 이름을 바꾸지 말고 홈택스에 그대로 올려 주세요.';
 const frRrns = d => [...d.querySelectorAll('[data-rrn], [name=rrn], [name=ceoRrn]')].map(i => i.value.replace(/\D/g, '')).filter(v => v.length === 13);
+// 파일에 들어 있는 내용을 종이 서류처럼 (info: [[이름, 값]], cols: [[머리, 'n'(숫자 칸)]], rows: [{ v: [html…], tot }])
+const bizFmt = b => { const v = String(b || '').replace(/\D/g, ''); return v.length === 10 ? `${v.slice(0, 3)}-${v.slice(3, 5)}-${v.slice(5)}` : v; };
+const rrnMask = r => { const v = String(r || '').replace(/\D/g, ''); return v.length === 13 ? `${v.slice(0, 6)}-${v[6]}******` : (v ? '확인 필요' : '-'); };
+const ymFmt = v => { const t = String(v || '').replace(/\D/g, ''); return t.length >= 6 ? `${t.slice(0, 4)}년 ${+t.slice(4, 6)}월` : ''; };
+function frPaper(title, sub, info, cols, rows, foot = '') {
+  return `<div class="fr-doc"><div class="fr-doc-h"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div>
+    <dl class="fr-info">${info.filter(x => x[1] !== '' && x[1] != null).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <div class="fr-tw"><table class="fr-t"><thead><tr>${cols.map(([h, c]) => `<th class="${c || ''}">${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r => `<tr class="${r.tot ? 'tot' : ''}">${r.v.map((v, i) => `<td class="${(cols[i] || [])[1] || ''}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${foot ? `<p class="fr-doc-f">${foot}</p>` : ''}</div>`;
+}
 function fileReview(d, form, files, o = {}) {
   const dec = new TextDecoder('euc-kr'), mask = t => (o.rrns || []).reduce((a, r) => a.split(r).join(`${r.slice(0, 6)}*******`), t);
   const split = b => { const out = []; let st = 0; for (let i = 0; i < b.length; i++) if (b[i] === 10) { out.push(b.slice(st, b[i - 1] === 13 ? i - 1 : i)); st = i + 1; } return out; };
@@ -12218,7 +12234,8 @@ function fileReview(d, form, files, o = {}) {
       <div class="fr-head"><div class="fr-mock" aria-hidden="true"><span class="fr-paper"><i>?</i><small>${esc(ext)}</small></span><span class="fr-cap">${esc(f.name)}</span><span class="fr-tip">받으면 이렇게 보여요</span></div>
         <div class="fr-meta"><b class="fr-name">${esc(f.name)}</b><span>${esc(f.what)}</span><span class="muted small">${L.length}줄 · ${comma(f.bytes.length)}바이트 · 한 줄 ${lens.join(' · ')}바이트 · 한글은 EUC-KR</span>
           <div class="fr-recs">${Object.entries(cnt).map(([k, c]) => `<span class="chip">${esc(k)}${(f.rec || o.rec || {})[k] ? ` ${esc((f.rec || o.rec)[k])}` : ''} · ${c}줄</span>`).join('')}</div></div></div>
-      <details class="fr-more"><summary>파일 안 내용 보기 (주민등록번호는 가려서 보여 드려요)</summary><pre class="fr-pre">${show}${txt.length > 60 ? `\n… ${txt.length - 60}줄 더` : ''}</pre></details>
+      ${f.paper ? `<div class="fr-in"><span class="fr-in-h">${ic('doc')}파일 안에 들어 있는 내용</span>${f.paper}</div>` : ''}
+      <details class="fr-more"><summary>${f.paper ? '국세청 형식 그대로의 글자 보기' : '파일 안 내용 보기'} (주민등록번호는 가려서 보여 드려요)</summary><pre class="fr-pre">${show}${txt.length > 60 ? `\n… ${txt.length - 60}줄 더` : ''}</pre></details>
     </section>`;
   };
   const box = document.createElement('div');
@@ -12286,7 +12303,12 @@ function dailyFileDialog(m) {
     if (r.errs) return fail(r.errs.map(esc).join('<br>'));
     if (r.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${r.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요?`)) return;
     try { localStorage.setItem(whtKey(), JSON.stringify({ ...whtInfo(), ...v })); } catch (er) { /* 이번만 */ }
-    fileReview(d, $('#dfForm'), [{ name: r.name, bytes: r.bytes, what: `${+m.slice(5)}월 지급분 일용근로소득 지급명세서 · ${r.people.length}명 ${won(r.total)}` }], {
+    const paper = frPaper('일용근로소득 지급명세서', `${ymFmt(m)} 지급분 · ${Math.ceil(+m.slice(5) / 3)}분기`,
+      [['상호', v.name], ['사업자등록번호', bizFmt(v.bizno)], ['관할 세무서', v.office], ['대표자', v.ceo], ['담당자', `${v.staff} · ${v.tel}`], ['작성일', TODAY]],
+      [['이름'], ['주민등록번호'], ['일한 날', 'n'], ['마지막 날', 'n'], ['지급액', 'n'], ['소득세', 'n'], ['지방소득세', 'n']],
+      [...r.people.map(x => ({ v: [esc(x.name), rrnMask(x.rrn), `${x.days}일`, `${+m.slice(5)}/${x.last}`, comma(x.gross), comma(x.tax), comma(x.local)] })),
+        { tot: true, v: ['합계', `${r.people.length}명`, '', '', comma(r.total), comma(r.tax), comma(r.people.reduce((a, x) => a + x.local, 0))] }]);
+    fileReview(d, $('#dfForm'), [{ name: r.name, bytes: r.bytes, paper, what: `${+m.slice(5)}월 지급분 일용근로소득 지급명세서 · ${r.people.length}명 ${won(r.total)}` }], {
       rec: { A: '제출자', B: '원천징수의무자', C: '소득자' }, steps: $('#dfForm ol.tx-steps') ? $('#dfForm ol.tx-steps').outerHTML : '', rrns: frRrns(d),
       done: () => { wipe(); d.close(); toast(`${r.name} 파일을 받았어요 · ${r.people.length}명 ${won(r.total)} · 홈택스 일용근로소득 지급명세서 "변환제출"에 올려 주세요`); } });
   };
@@ -12330,7 +12352,12 @@ function simpleFileDialog(m) {
     if (r.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${r.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요?`)) return;
     try { localStorage.setItem(whtKey(), JSON.stringify({ ...whtInfo(), ...v })); } catch (er) { /* 이번만 */ }
     const sfWipe = () => d.querySelectorAll('[name=rrn]').forEach(i => { i.value = ''; });
-    fileReview(d, $('#sfForm'), [{ name: r.name, bytes: r.bytes, what: `${+m.slice(5)}월 지급분 간이지급명세서 (사업소득) · ${r.people.length}명 ${won(r.total)}` }], {
+    const J = window.WHT_FILE.SIMPLE_JOBS, paper = frPaper('간이지급명세서 (거주자의 사업소득)', `${ymFmt(m)} 지급분 · ${+m.slice(5) <= 6 ? '상반기' : '하반기'}`,
+      [['상호', v.name], ['사업자등록번호', bizFmt(v.bizno)], ['관할 세무서', v.office], ['제출자', v.who === '2' ? '법인' : '개인 사업자'], ['담당자', `${v.staff} · ${v.tel}`], ['작성일', TODAY]],
+      [['이름'], ['주민등록번호'], ['업종'], ['지급액', 'n'], ['소득세 (3%)', 'n'], ['지방소득세', 'n']],
+      [...r.people.map(x => ({ v: [esc(x.name), rrnMask(x.rrn), `${x.job} ${esc(J[x.job] || '')}`, comma(x.gross), comma(x.tax), comma(x.local)] })),
+        { tot: true, v: ['합계', `${r.people.length}명`, '', comma(r.total), comma(r.people.reduce((a, x) => a + x.tax, 0)), comma(r.people.reduce((a, x) => a + x.local, 0))] }]);
+    fileReview(d, $('#sfForm'), [{ name: r.name, bytes: r.bytes, paper, what: `${+m.slice(5)}월 지급분 간이지급명세서 (사업소득) · ${r.people.length}명 ${won(r.total)}` }], {
       rec: { A: '제출자', B: '원천징수의무자', C: '소득자' }, steps: $('#sfForm ol.tx-steps') ? $('#sfForm ol.tx-steps').outerHTML : '', rrns: frRrns(d),
       done: () => { sfWipe(); d.close(); toast(`${r.name} 파일을 받았어요 · ${r.people.length}명 ${won(r.total)} · 홈택스 간이지급명세서 "변환제출"에 올려 주세요`); } });
   };
@@ -12948,7 +12975,18 @@ function yeFileDialog() {
     if (out.errs) return fail(out.errs.map(esc).join('<br>'));
     if (out.bad.length && !confirm(`홈택스 한글 코드에 없는 글자(${out.bad.join(' ')})는 "?"로 바뀌어요. 그대로 받을까요?`)) return;
     try { localStorage.setItem(whtKey(), JSON.stringify({ ...whtInfo(), ...v })); } catch (er) { /* 이번만 */ }
-    fileReview(d, $('#yfForm'), out.files.map(fl => ({ ...fl, what: `${y}년 귀속 ${fl.what} · ${out.people}명`, rec: fl.name.startsWith('CA') ? { A: '의료비 지급 명세' } : null })), {
+    const head = [['상호', v.name], ['사업자등록번호', bizFmt(v.bizno)], ['관할 세무서', v.office], ['대표자', v.ceo], ['담당자', `${v.staff} · ${v.tel}`], ['작성일', TODAY]];
+    const sg = n => n < 0 ? `<span class="fr-minus">${comma(-n)} 돌려줌</span>` : n > 0 ? `${comma(n)} 더 걷음` : '0';
+    const paperC = frPaper('근로소득 지급명세서', `${y}년 귀속 · 연말정산 ${pick.length}명`, head,
+      [['이름'], ['주민등록번호'], ['총급여', 'n'], ['결정세액', 'n'], ['이미 뗀 세금', 'n'], ['차감 (소득세 + 지방)', 'n'], ['가족', 'n']],
+      [...pick.map(p => ({ v: [esc(p.x.emp.name), rrnMask(p.rrn.self), comma(p.r.C.C76 || 0), comma(yeTax(p.r.C)), comma(yePaid(p.r.C, p.r.D)), sg(p.r.due.total), `${p.r.fam.length}명`] })),
+        { tot: true, v: ['합계', `${pick.length}명`, comma(pick.reduce((a, p) => a + (p.r.C.C76 || 0), 0)), comma(pick.reduce((a, p) => a + yeTax(p.r.C), 0)), comma(pick.reduce((a, p) => a + yePaid(p.r.C, p.r.D), 0)), sg(pick.reduce((a, p) => a + p.r.due.total, 0)), ''] }],
+      '가족(E) · 연금 · 저축(F) · 월세 · 차입금(G) · 기부금(H · I) · 출산지원금(K) 명세도 사람마다 함께 들어가요.');
+    const medRows = pick.flatMap(p => p.r.fam.flatMap(m => [
+      ...[['med', '간소화 · 일반'], ['medPre', '간소화 · 미숙아 등'], ['medInf', '간소화 · 난임']].filter(([k]) => +m.nts[k] > 0).map(([k, l]) => ({ v: [esc(p.x.emp.name), esc(m.name || ''), '국세청 간소화 자료', l, '', comma(m.nts[k])] })),
+      ...(m.medPay || []).filter(z => +z.amt > 0).map(z => ({ v: [esc(p.x.emp.name), esc(m.name || ''), esc(z.name || ''), (YE_SEL.proof.find(q => q[0] === String(z.proof)) || ['', ''])[1], comma(z.cnt || 1), comma(z.amt)] }))]));
+    const paperM = frPaper('의료비 지급명세서', `${y}년 귀속`, head, [['근로자'], ['진료 받은 사람'], ['지급처'], ['증빙'], ['건수', 'n'], ['금액', 'n']], medRows);
+    fileReview(d, $('#yfForm'), out.files.map(fl => ({ ...fl, paper: fl.name.startsWith('CA') ? paperM : paperC, what: `${y}년 귀속 ${fl.what} · ${out.people}명`, rec: fl.name.startsWith('CA') ? { A: '의료비 지급 명세' } : null })), {
       rec: { A: '제출자', B: '원천징수의무자', C: '근로자 (주현)', D: '종(전) 근무처', E: '부양가족', F: '연금 · 저축', G: '월세 · 차입금', H: '기부금 조정', I: '기부 명세', K: '출산지원금' },
       steps: $('#yfForm ol.tx-steps') ? $('#yfForm ol.tx-steps').outerHTML : '', rrns: frRrns(d),
       done: () => { wipe(); d.close(); toast(`${out.files.map(fl => `${fl.name} (${fl.what})`).join(' · ')} 파일을 받았어요 · ${out.people}명 · 홈택스 "변환제출"에 올려 주세요${REAL ? '' : ' (예시 숫자예요)'}`); } });
