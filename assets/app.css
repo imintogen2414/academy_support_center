@@ -1675,6 +1675,20 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none; }
 .tx-dh { font-size: 14px; margin: 14px 0 4px; color: var(--muted); }
 #tdForm .f small { display: block; font-size: 12px; margin-top: 3px; line-height: 1.4; }
 @media (max-width: 640px) { .tx-step .tx-form { margin-left: 0; } }
+/* 사업장현황신고 화면 */
+.biz-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-top: 12px; }
+.biz-ck { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--warn-soft); font-size: 13.5px; }
+.biz-ck.ok { background: var(--good-soft, var(--blue-50)); }
+.biz-ck > span { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--warn); color: #fff; }
+.biz-ck.ok > span { background: var(--good); }
+.biz-ck > span .icon { width: 14px; height: 14px; }
+.biz-ck small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.biz-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.biz-in { position: relative; display: block; }
+.biz-form .f { display: grid; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.biz-in input { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 10px 34px 10px 12px; font: inherit; font-weight: 600; background: var(--surface); color: var(--ink); text-align: right; }
+.biz-in input:focus { border-color: var(--blue-500); outline: none; box-shadow: 0 0 0 4px var(--blue-50); }
+.biz-in i { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--muted); font-size: 13px; }
 /* 사진 읽기: 무료로 먼저 → AI로 더 정확하게 */
 .ph-how { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13.5px; color: var(--muted); }
 .ph-how b { color: var(--ink); }
