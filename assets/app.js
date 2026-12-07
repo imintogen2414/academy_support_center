@@ -50,7 +50,8 @@ const ICON = {
   paste: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
   move: '<path d="M12 3v18M3 12h18M8 7l4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-  pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'
+  pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'
 };
 // 학원지원센터 로고(심볼마크): 가운데 + (지원) · 네 점은 원장 파랑 · 강사 초록 · 학부모 주황 · 학생 분홍
 const LOGO_MARK = '<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="#3B46EE"><rect x="55.5" y="18" width="9" height="84"/><rect x="18" y="55.5" width="84" height="9"/><rect x="35" y="35" width="50" height="50" rx="15"/><circle cx="60" cy="15" r="11.5"/></g><circle cx="105" cy="60" r="11.5" fill="#13926B"/><circle cx="60" cy="105" r="11.5" fill="#D97613"/><circle cx="15" cy="60" r="11.5" fill="#C1388C"/><g fill="#fff"><rect x="56.5" y="46" width="7" height="28" rx="3.5"/><rect x="46" y="56.5" width="28" height="7" rx="3.5"/></g></svg>';
@@ -10483,7 +10484,7 @@ const EXT = {
     providers: [['코드에프(CODEF)', '은행 거래내역 조회 API'], ['쿠콘', '계좌 조회 API'], ['헥토데이터', '계좌 조회 API'], ['오픈뱅킹', '금융결제원 이용기관'], ['기타', '다른 회사']] },
   app: { name: '전문 앱 연결', icon: 'star', sub: '시험 · 숙제 · 공부 기록이 성적표로', label: '앱 이름', ph: '예: 인투 학습 앱',
     what: '센터가 만드는 전문 앱에서 학생이 푼 시험 · 퀴즈 · 숙제 · 공부 시간이 여기 "학습 기록 · 성적표"에 바로 쌓여요. 원장 · 강사는 반 · 학생별 성적표로, 학부모 · 학생은 자기 기록으로 봐요. 여기서 "전문 앱 열기"를 누르면 로그인한 그대로 앱으로 넘어가요.',
-    providers: [['인투 전문 앱', '센터가 만드는 학습 앱'], ['기타', '다른 학습 앱']] }
+    providers: [['인투 스피킹 랩', '토익스피킹 · 오픽 · 아이엘츠 연습 앱'], ['인투 전문 앱', '센터가 만드는 학습 앱'], ['기타', '다른 학습 앱']] }
 };
 const EXT_ST = { off: ['mute', '연결 전'], asked: ['warn', '센터에 신청함'], on: ['good', '연결됨'] };
 // 예시 계정: 카드는 연결된 모습, 통장은 신청한 모습, 전문 앱은 연결 전
@@ -10656,6 +10657,7 @@ function extCard(kind) {
     ${L.status === 'on' ? `<p class="ext-on">${ic('check')}<span><b>${esc(L.provider || '')}</b> 연결됨 · 마지막으로 받은 때 ${L.last_at ? `${md(ymd(new Date(L.last_at)))} ${new Date(L.last_at).toTimeString().slice(0, 5)}` : '아직 없음'} · 지금까지 ${got}건</span><a href="${where}">보기 →</a></p>` : ''}
     ${L.status === 'asked' ? `<p class="ext-on wait">${ic('cal')}<span>${L.asked_at ? `${md(ymd(new Date(L.asked_at)))}에 ` : ''}센터에 신청했어요. 센터가 ${esc(L.provider || '연결 회사')}와 계약 · 설정을 마치면 "연결됨"으로 바뀌고 바로 들어오기 시작해요.</span></p>` : ''}
     ${L.admin_memo ? `<p class="ext-memo"><b>센터</b> ${esc(L.admin_memo)}</p>` : ''}
+    ${kind === 'app' ? speakingHow(L) : ''}
     ${kind === 'app' ? `<div class="row-btns" style="margin:0 0 12px"><button class="btn primary" data-act="openProApp">${ic('ext')}${esc(PRO_APP.name)} 열기</button><a class="btn" href="#${recBase()}">${ic('chart')}학습 기록 · 성적표</a>${PRO_APP.url ? '' : '<span class="chip mute">앱 주소는 앱이 나오면 넣어요</span>'}</div>` : ''}
     ${owner ? `<form class="ext-form" data-ext-form="${kind}" novalidate>
       <div class="f">연결할 회사<div class="pick-chips multi ext-prov">${E.providers.map(([n, dsc]) => `<label><input type="radio" name="provider" value="${esc(n)}" ${L.provider === n ? 'checked' : ''}><span>${esc(n)}<small>${esc(dsc)}</small></span></label>`).join('')}</div></div>
@@ -10672,6 +10674,16 @@ function extCard(kind) {
       <pre class="ext-code">${esc(extSample(kind))}</pre>
     </details>
   </section>`;
+}
+// 인투 스피킹 랩 잇는 법 — 그 앱을 쓰는 학원만, 원장님이 연결 키를 만들어 스피킹 앱 선생님 화면에 붙여 넣으면 끝
+function speakingHow(L) {
+  const done = L.status === 'on';
+  return `<div class="spk-how"><b>${ic('mic')}인투 스피킹 랩을 쓰고 있다면</b>
+    <ol><li><b>아래 "개발 담당자에게 줄 정보"에서 "연결 키 만들기"</b>를 눌러 키를 복사해요. 원장님만 만들 수 있어요.</li>
+      <li><b>인투 스피킹 랩</b>에 선생님 계정으로 들어가 <b>반 관리 → "학원지원센터 연결"</b>에 붙여 넣어요. 반마다 넣거나 한 번에 모든 반에 넣어요.</li>
+      <li>그다음부터 학생이 푼 <b>모의고사 · 워크북 점수</b>가 여기 <a href="#${recBase()}">학습 기록 · 성적표</a>로 저절로 들어와요. 처음엔 지난 기록도 함께 와요.</li>
+      <li>스피킹 앱 이름이 원생 이름과 같으면 저절로 이어지고, 다르면 성적표 화면에서 <b>한 번만</b> 골라 주면 돼요.</li></ol>
+    ${done ? '' : '<p class="muted small" style="margin:6px 0 0">스피킹 랩을 안 쓰는 학원은 아무것도 하지 않아도 돼요. 연결 키를 넣은 학원 기록만 들어와요.</p>'}</div>`;
 }
 function connectPage() {
   const steps = [['연결 신청', '아래에서 회사를 고르고 "센터에 연결 신청하기"'], ['센터가 계약 · 설정', '센터가 결제 · 계좌 조회 회사와 이어 드려요'], ['저절로 들어와요', '결제 · 입출금 · 앱 기록이 바로 쌓여요'], ['헷갈리는 것만 확인', '수납 · 재정 화면에서 한 번 고르면 끝']];
@@ -10783,7 +10795,33 @@ async function loadAppRecs() {
   if (ids && !ids.length) { REAL.appRecs = []; return; }
   let q = SB.from('app_records').select('*').eq('academy_id', REAL.academy.id).gte('happened_at', `${addDays(TODAY, -365)}T00:00:00`).order('happened_at', { ascending: false }).limit(3000);
   if (ids) q = q.in('student_id', ids);
-  const { data } = await q; REAL.appRecs = data || [];
+  const [{ data }, pp] = await Promise.all([q, isStaff() ? SB.from('app_people').select('*').eq('academy_id', REAL.academy.id).order('last_at', { ascending: false }) : Promise.resolve({ data: [] })]);
+  REAL.appRecs = data || []; REAL.appPeople = pp.data || [];
+}
+/* 바깥 앱 학생 ↔ 원생 잇기 (app_people): 이름이 달라 저절로 못 이은 학생만 위에 떠요 */
+const appPeople = () => REAL ? REAL.appPeople || [] : [];
+function appPeopleCard() {
+  if (!isStaff()) return '';
+  const all = appPeople(), wait = all.filter(p => !p.student_id && !p.skip), linked = all.filter(p => p.student_id);
+  if (!all.length) return '';
+  const studs = recStudents().slice().sort((a, b) => koSort(a.name, b.name)), key = n => String(n || '').replace(/\s+/g, '');
+  const opts = p => `<option value="">원생 고르기</option>${studs.map(s => `<option value="${s.id}" ${key(s.name) && key(s.name) === key(p.ext_name) ? 'selected' : ''}>${esc(s.name)}${s.cls ? ` · ${esc(s.cls)}` : ''}</option>`).join('')}`;
+  const nm = id => (studs.find(s => s.id === id) || {}).name || '원생';
+  return `<section class="card app-ppl" id="appPeople">
+    <div class="card-head"><h2>${wait.length ? `원생과 이어 줄 앱 학생 ${wait.length}명` : '앱 학생 연결'}</h2><span class="sub">이어진 ${linked.length}명</span></div>
+    ${wait.length ? `<p class="muted small" style="margin:0 0 10px">앱 이름이 원생 이름과 달라서 저절로 못 이었어요. 한 번만 골라 주면 기다리던 기록이 성적표로 옮겨지고, 다음부터는 저절로 들어가요.</p>
+    <div class="list">${wait.map(p => `<div class="li"><span class="av" style="background:var(--navy-700)">${ic('mic')}</span>
+      <div><div class="t">${esc(p.ext_name || '이름 없음')} <span class="chip mute">${esc(APP_NAME[p.app] || p.app)}</span></div><div class="d">${p.ext_class ? `${esc(p.ext_class)} · ` : ''}기다리는 기록 ${p.waiting}개</div></div>
+      <div class="r app-ppl-act"><select data-ppl-pick="${p.id}" aria-label="이어 줄 원생">${opts(p)}</select><button class="btn sm primary" data-ppl-go="${p.id}">잇기</button><button class="btn sm ghost" data-ppl-skip="${p.id}" title="이 앱 학생의 기록은 받지 않아요">우리 원생 아님</button></div></div>`).join('')}</div>` : ''}
+    ${linked.length || all.some(p => p.skip) ? `<details class="app-ppl-more"><summary>이어진 앱 학생 보기 · 바꾸기</summary><div class="list">${all.filter(p => p.student_id || p.skip).map(p => `<div class="li"><div><div class="t">${esc(p.ext_name || '이름 없음')} → ${p.student_id ? `<b>${esc(nm(p.student_id))}</b>` : '<span class="muted">우리 원생 아님</span>'}</div><div class="d">${esc(APP_NAME[p.app] || p.app)}${p.ext_class ? ` · ${esc(p.ext_class)}` : ''}</div></div>
+      <div class="r"><button class="btn sm ghost" data-ppl-undo="${p.id}">풀기</button></div></div>`).join('')}</div><p class="muted small" style="margin:8px 0 0">풀면 다음 기록부터 다시 고르게 돼요. 이미 들어간 성적은 그대로예요.</p></details>` : ''}
+  </section>`;
+}
+async function appPersonSet(id, student, skip) {
+  const { data, error } = await SB.rpc('match_app_person', { p_person: id, p_student: student || null, p_skip: !!skip });
+  if (error) return toast(dbErr(error));
+  await loadAppRecs(); render();
+  toast(student ? `이었어요${data && data.moved ? ` · 기록 ${data.moved}개를 성적표로 옮겼어요` : ''}` : skip ? '이 앱 학생 기록은 받지 않아요' : '연결을 풀었어요');
 }
 // 학생 한 명 요약: 시험 평균 · 최근 점수 · 이번 달 공부 시간 · 과목별 평균
 function recSummary(list) {
@@ -10794,9 +10832,11 @@ function recSummary(list) {
   return { tests, avg, last: tests[0], minutes: sum(list.filter(r => r.happened_at.slice(0, 7) === m), r => r.minutes || 0),
     subj: Object.entries(subj).map(([k, v]) => [k, Math.round(sum(v, x => x) / v.length), v.length]), hw: hw.length ? `${hw.filter(r => r.score > 0 || /^(제출|완료)/.test(r.level || '')).length}/${hw.length}` : null };
 }
+const APP_NAME = { speaking: '스피킹 랩' };
+const recApp = r => r.app && APP_NAME[r.app] ? ` <span class="chip mute">${APP_NAME[r.app]}</span>` : '';
 const recRow = (r, withName) => { const p = recPct(r), [kl, kc] = REC_KIND[r.kind] || REC_KIND.etc;
   return `<div class="li"><span class="av time-av num">${md(r.happened_at.slice(0, 10))}</span>
-    <div><div class="t">${esc(r.title)} <span class="chip ${kc}">${kl}</span>${r.subject ? ` <span class="muted small">${esc(r.subject)}</span>` : ''}</div>
+    <div><div class="t">${esc(r.title)} <span class="chip ${kc}">${kl}</span>${recApp(r)}${r.subject ? ` <span class="muted small">${esc(r.subject)}</span>` : ''}</div>
       <div class="d">${withName ? `${esc((recStudents().find(s => s.id === r.student_id) || {}).name || '')} · ` : ''}${r.level ? esc(r.level) : ''}${r.minutes && r.score != null ? ` · ${r.minutes}분` : ''}</div></div>
     <div class="r"><b class="num ${p != null && p < 60 ? 'neg' : ''}">${esc(recScore(r))}</b>${p != null && r.max_score > 1 ? bar(p, p < 60 ? 'out' : '') : ''}</div></div>`; };
 // 점수 흐름 막대 (오래된 것 → 최근)
@@ -10831,7 +10871,7 @@ function recordsPage(id) {
   const classes = [...new Set(studs.map(s => s.cls).filter(Boolean))].sort(koSort);
   const rows = studs.filter(s => !REC_F.cls || s.cls === REC_F.cls).map(st => ({ st, s: recSummary(shown.filter(r => r.student_id === st.id)), n: shown.filter(r => r.student_id === st.id).length })).filter(x => x.n || REC_F.cls);
   const kinds = [['all', '전체'], ['test', '시험'], ['quiz', '퀴즈'], ['homework', '숙제'], ['study', '공부 시간']];
-  return head('학습 기록 · 성적표', `${esc(PRO_APP.name)}에서 학생이 푼 시험 · 숙제 · 공부 시간이 저절로 쌓여요. 학생 이름을 누르면 그 학생 성적표가 열려요.`, acts) + (all.length ? `
+  return head('학습 기록 · 성적표', `${esc(PRO_APP.name)} · 인투 스피킹 랩에서 학생이 푼 시험 · 숙제 · 공부 시간이 저절로 쌓여요. 학생 이름을 누르면 그 학생 성적표가 열려요.`, acts) + appPeopleCard() + (all.length ? `
   <div class="fin-bar"><div class="filters">${kinds.map(([k, l]) => `<button class="${REC_F.kind === k ? 'on' : ''}" data-rec-kind="${k}">${l}</button>`).join('')}</div>
     <select id="recDays" aria-label="기간">${[[30, '최근 1개월'], [90, '최근 3개월'], [365, '최근 1년']].map(([v, l]) => `<option value="${v}" ${REC_F.days === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
   <div class="pick-chips">${['', ...classes].map(c => `<button type="button" class="${REC_F.cls === c ? 'on' : ''}" data-rec-cls="${esc(c)}">${c ? esc(c) : '모든 반'}</button>`).join('')}</div>
@@ -11685,6 +11725,9 @@ function bindR18() {
   on('[data-act="yearClose"]', yearDialog);
   on('[data-act="recXlsx"]', recXlsx);
   on('[data-act="printPage"]', () => window.print());
+  on('[data-ppl-go]', b => { const v = (document.querySelector(`[data-ppl-pick="${b.dataset.pplGo}"]`) || {}).value; if (!v) return toast('이어 줄 원생을 골라 주세요'); appPersonSet(b.dataset.pplGo, v); });
+  on('[data-ppl-skip]', b => { if (confirm('이 앱 학생은 우리 원생이 아니에요?\n기다리던 기록은 지우지 않고 그대로 두고, 앞으로 오는 기록은 받지 않아요. 나중에 "풀기"로 되돌릴 수 있어요.')) appPersonSet(b.dataset.pplSkip, null, true); });
+  on('[data-ppl-undo]', b => appPersonSet(b.dataset.pplUndo, null, false));
   on('[data-rec-kind]', b => { REC_F.kind = b.dataset.recKind; render(); });
   on('[data-rec-cls]', b => { REC_F.cls = b.dataset.recCls; render(); });
   const rd = $('#recDays'); if (rd) rd.onchange = () => { REC_F.days = +rd.value; render(); };
